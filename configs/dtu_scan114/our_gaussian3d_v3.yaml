@@ -1,0 +1,204 @@
+# PuzzleGS v3 配置文件（使用 diff-puzzle rasterizer）
+#
+# 核心设计：
+# - 3D 几何参数（xyz, scaling, rotation）直接优化
+# - per-surfel alpha 纹理（bilinear 采样）
+# - 全局 2D RGB 纹理 + Jacobian UV 映射（CUDA 端逐像素采样）
+# - CUDA 公式: final_color = sampled_shading * tex(uv) + spec_rgb
+# - 梯度完整传播: texture → uv → Jacobian → delta_xyz → scale/rotation
+# - SH 残差提供视角相关颜色补偿
+
+dataset_cfg:
+  type: scene
+  data_root_dir: ../../data/dtu/scan114
+  eval: True
+  background: [0, 0, 0]
+  save_init_pcd: True
+  save_cameras: True
+  shuffle: True
+  resolution_scales: [1.0]
+  resolution: 2
+
+model_cfg:
+  type: PuzzleGaussian3D_V3
+
+  # ========== 初始化来源 ==========
+  # init_mode 选择初始化方式：
+  #   'uv_grid': 在 UV 空间均匀采样 + InvUVNet 映射到 3D（不需要预训练的 3DGS/2DGS）
+  #   'auto': 自动从 init_from (3DGS) 或 init_from_2dgs (2DGS) checkpoint 加载
+  init_mode: uv_grid
+  init_grid_resolution: 64       # UV 网格分辨率 (64×64 = 4096 个初始 surfel)
+  init_uv_grid_scale_factor: 0.8  # surfel 大小 = cell_size × Jacobian范数 × scale_factor
+
+  # 从训练好的 Gaussian3D (3DGS) checkpoint 加载（init_mode=auto 时使用）
+  # init_from: output/dtu_scan114/gaussian3d_base/TIMESTAMP/checkpoints/30000.pth
+
+  # 预训练的 UV 映射网络（用于纹理采样，冻结）
+  init_uv_map_from: output/dtu_scan114/our_uvmap/TIMESTAMP/checkpoints/15000.pth
+
+  background: [0, 0, 0]
+
+  # ========== 初始化过滤参数 ==========
+  init_min_opacity: 0.05      # 过滤低 opacity 的点
+  init_max_scale: 0.1         # 过滤 scaling 过大的点（基于转换后的 2D surfel scale）
+
+  # ========== Patch 配置 ==========
+  patch_size: 16  # 每个 patch 的分辨率 (16×16)，用于 per-surfel alpha 纹理
+
+  # Alpha 纹理初始化图像
+  alpha_init_image: assets/alpha_init_gaussian_small.png
+
+  # ========== 双层训练 ==========
+  # Stage 0 (iter 0 → stage_transition_iter): 训练 texture surfels（使用全局纹理）
+  # Stage 1 (stage_transition_iter → end): 冻结 Layer 0 + 全局纹理，
+  #   复制 surfels 创建 non-texture surfels 层，训练 Layer 1
+  #   Layer 1 CUDA 公式: color = shading_texture_sample + SH
+  stage_transition_iter: 6000
+
+  # 全局纹理冻结迭代数（在 Stage 0 内提前冻结全局纹理）
+  # 冻结后 shading/SH 继续训练，但全局纹理不再更新
+  # 设为 -1 或不设置则不提前冻结（Stage 1 转换时仍会冻结）
+  texture_freeze_iter: 4000
+
+  # ========== UV 网络配置（仅用于纹理采样，冻结）==========
+  uv_net_cfg:
+    emb_dim: 128
+    pre_mlp_cfg:
+      use_tcnn: False
+      n_hidden_layers: 1
+      n_neurons: 128
+    mlp_cfg:
+      use_tcnn: False
+      n_hidden_layers: 2
+      n_neurons: 128
+    cutting_net_cfg:
+      enable: True
+      hidden_dim: 64
+      num_layers: 3
+      use_gate: False
+
+  # InvUVNet 配置（init_mode=uv_grid 时用于 UV→3D 映射；checkpoint 模式下仅用于兼容）
+  inv_uv_net_cfg:
+    emb_dim: 128
+    n_sample_points: 2048
+    patch_scale: 8
+    xyz_offset: null
+    xyz_scale: null
+    pre_mlp_cfg:
+      use_tcnn: False
+      hash_grid_cfg: null
+      n_hidden_layers: 2
+      n_neurons: 128
+    mlp_cfg:
+      use_tcnn: False
+      n_hidden_layers: 2
+      n_neurons: 128
+
+  # ========== 全局纹理配置 ==========
+  tex_cfg:
+    resolution: 1024  # 全局纹理分辨率 (1024×1024 RGB 纹理)
+
+  # ========== 残差颜色 SH 配置 ==========
+  # CUDA 公式: final_color = sampled_shading * tex(uv) + spec_rgb
+  # spec_rgb = SH(view_dir) 残差颜色
+  use_color_residual: True
+  residual_sh_degree: 3
+
+  geo_emb_dim: 128
+
+render_cfg:
+  # 使用 diff-puzzle rasterizer（全局纹理 + Jacobian UV 映射 + per-surfel alpha）
+  type: puzzle_gs_v3_render_all
+  compute_cov3D_python: False
+  depth_ratio: 0.0
+
+  # Backface Culling 配置
+  backface_culling:
+    enable: False
+    mode: hard
+    threshold: 0.0
+
+train_cfg:
+  num_iterations: 10000
+  visual_iters: [10, 50, 100, 500, 1000, 2000, 3000, 4000, 5000, 5999, 6000, 6001, 7000, 8000, 9000, 10000, 11000, 12000, 13000, 14000, 15000, 20000, 25000, 30000]
+  ckpt_iters: [5000, 5999, 8000, 10000, 15000, 20000, 25000, 30000]
+
+  # ========== 自适应控制 ==========
+  enable_adaptive_control: True
+  densify_start: 500
+  densify_end: 4000
+  densify_interval: 100
+  relocate_end: 4000
+  dead_threshold: 0.01
+  cap_max: 15000
+  enable_prune: True
+  prune_threshold: 0.002
+
+  # ========== Stage 1 自适应控制（non-texture surfels）==========
+  # 如果未指定，将继承 Stage 0 的参数
+  # stage1_densify_start 相对于全局 iteration（不是 stage 1 内部计数）
+  stage1_densify_start: 6500    # 阶段转换后 500 步开始 densify
+  stage1_densify_end: 8000     # 持续到 8000 步
+  stage1_relocate_end: 8000   # relocate 同步到 densify_end
+  stage1_cap_max: 15000        # Layer 1 最大 surfel 数
+
+optim_cfg:
+  # 3D 参数学习率（直接优化，从 3DGS 初始化）
+  position_lr: 0.00016          # xyz 位置学习率（会乘以 spatial_lr_scale）
+  position_lr_final: 0.0000016  # xyz 最终学习率
+  position_lr_delay_mult: 0.01  # 学习率延迟乘数
+  position_lr_max_steps: 30000  # LR 调度最大步数
+  scaling_lr: 0.005             # 3D scaling 学习率
+  rotation_lr: 0.001            # 3D rotation 学习率
+  opacity_lr: 0.05              # 不透明度学习率
+
+  # 纹理参数学习率
+  texture_alpha_lr: 0.01        # per-surfel Alpha 纹理
+  texture_shading_lr: 0.01      # per-surfel Shading 纹理（灰度 N,1,H,W）
+  tex_rgb_lr: 0.05              # 全局 RGB 纹理
+
+  # SH 残差学习率
+  features_dc_lr: 0.0025        # SH DC 项
+  features_rest_lr: 0.000125    # SH 高阶项 (0.0025/20)
+
+loss_cfg:
+  lambda_dssim: 0.2
+
+  # ========== 几何正则化 ==========
+  lambda_dist: 0.1
+  dist_start_iter: 3000
+  lambda_normal: 0.05
+  normal_start_iter: 3000
+
+  # ========== Alpha 纹理正则化 ==========
+  # 注意：lambda_alpha_gaussian 依赖 render 返回的 impact，
+  # diff-puzzle rasterizer 不返回 impact，因此此 loss 会被自动跳过
+  lambda_alpha_gaussian: 0.01
+  alpha_gaussian_range: [0, null]
+  max_impact_threshold: 0.1
+
+  # ========== Alpha Mask 监督 ==========
+  lambda_alpha: 0.1
+  alpha_range: [0, null]
+  alpha_loss_type: l1
+
+  # ========== No-SH Loss ==========
+  # 约束 rgb_shaded（shading × tex，无 SH 残差）接近 GT
+  # 迫使 shading × 纹理 本身就能重建图像，SH 残差只做微调
+  lambda_no_sh: 1
+  no_sh_range: [0, null]
+
+  # ========== 色度-亮度分离（可选）==========
+  # diff-puzzle 下，rgb_only = 纯全局纹理 (shading=1, spec_rgb=0)
+  # 配合 shading mean reg，纹理学到 albedo，rgb_only 即为 albedo
+  lambda_chromaticity: 0
+  chroma_range: [1000, null]
+  lambda_shading_lum: 0
+  shading_lum_range: [1000, null]
+
+  # ========== Shading Mean Regularization ==========
+  # 约束 sigmoid(texture_shading) 均值→0.5，消除 shading-texture ambiguity
+  # shading 通过 sigmoid 激活，初始 sigmoid(0)=0.5
+  # color = shading * tex(uv)，若无约束存在 ambiguity: 0.25*2x = 0.5*x
+  lambda_shading_mean: 0.1
+  shading_mean_range: [0, 7000]

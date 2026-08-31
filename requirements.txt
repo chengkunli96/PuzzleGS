@@ -1,0 +1,21 @@
+tensorboard
+numpy==1.23.4
+tqdm
+opencv-python
+pyyaml
+addict
+plyfile
+imageio
+scikit-image
+lpips
+pillow
+
+# Install PyTorch matching your CUDA version first, then:
+#   pip install "git+https://github.com/facebookresearch/pytorch3d.git"
+#   pip install "git+https://github.com/NVlabs/nvdiffrast"
+#   pip install "git+https://github.com/NVlabs/tiny-cuda-nn/#subdirectory=bindings/torch"
+# CUDA rasterizers (vendored in this repo):
+#   pip install submodules/simple-knn
+#   pip install submodules/diff-gaussian-rasterization
+#   pip install submodules/diff-surfel-rasterization
+#   pip install submodules/diff-puzzle-rasterization

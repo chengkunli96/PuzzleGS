@@ -1,0 +1,154 @@
+# PuzzleGS v3 配置文件（使用 diff-puzzle rasterizer）
+#
+# 核心设计：
+# - 3D 几何参数（xyz, scaling, rotation）直接优化
+# - per-surfel alpha 纹理（bilinear 采样）
+# - 全局 2D RGB 纹理 + Jacobian UV 映射（CUDA 端逐像素采样）
+# - CUDA 公式: final_color = sampled_shading * tex(uv) + spec_rgb
+# - 梯度完整传播: texture → uv → Jacobian → delta_xyz → scale/rotation
+# - SH 残差提供视角相关颜色补偿
+
+dataset_cfg:
+  type: scene
+  data_root_dir: ../../data/dtu/scan97
+  eval: True
+  background: [0, 0, 0]
+  save_init_pcd: True
+  save_cameras: True
+  shuffle: True
+  resolution_scales: [1.0]
+  resolution: 2
+
+model_cfg:
+  type: PuzzleGaussian3D_V3
+
+  # ========== 初始化来源 ==========
+  init_mode: uv_grid
+  init_grid_resolution: 64
+  init_uv_grid_scale_factor: 0.8
+
+  # 预训练的 UV 映射网络（用于纹理采样，冻结）
+  init_uv_map_from: output/dtu_scan97/our_uvmap/TIMESTAMP/checkpoints/15000.pth
+
+  background: [0, 0, 0]
+
+  # ========== 初始化过滤参数 ==========
+  init_min_opacity: 0.05
+  init_max_scale: 0.1
+
+  # ========== Patch 配置 ==========
+  patch_size: 16
+  alpha_init_image: assets/alpha_init_gaussian_small.png
+
+  # ========== 双层训练 ==========
+  stage_transition_iter: 6000
+  texture_freeze_iter: 4000
+
+  # ========== UV 网络配置 ==========
+  uv_net_cfg:
+    emb_dim: 128
+    pre_mlp_cfg:
+      use_tcnn: False
+      n_hidden_layers: 1
+      n_neurons: 128
+    mlp_cfg:
+      use_tcnn: False
+      n_hidden_layers: 2
+      n_neurons: 128
+    cutting_net_cfg:
+      enable: True
+      hidden_dim: 64
+      num_layers: 3
+      use_gate: False
+
+  inv_uv_net_cfg:
+    emb_dim: 128
+    n_sample_points: 2048
+    patch_scale: 8
+    xyz_offset: null
+    xyz_scale: null
+    pre_mlp_cfg:
+      use_tcnn: False
+      hash_grid_cfg: null
+      n_hidden_layers: 2
+      n_neurons: 128
+    mlp_cfg:
+      use_tcnn: False
+      n_hidden_layers: 2
+      n_neurons: 128
+
+  # ========== 全局纹理配置 ==========
+  tex_cfg:
+    resolution: 1024
+
+  # ========== 残差颜色 SH 配置 ==========
+  use_color_residual: True
+  residual_sh_degree: 3
+
+  geo_emb_dim: 128
+
+render_cfg:
+  type: puzzle_gs_v3_render_all
+  compute_cov3D_python: False
+  depth_ratio: 0.0
+  backface_culling:
+    enable: False
+    mode: hard
+    threshold: 0.0
+
+train_cfg:
+  num_iterations: 10000
+  visual_iters: [10, 50, 100, 500, 1000, 2000, 3000, 4000, 5000, 5999, 6000, 6001, 7000, 8000, 9000, 10000, 11000, 12000, 13000, 14000, 15000, 20000, 25000, 30000]
+  ckpt_iters: [5000, 5999, 8000, 10000, 15000, 20000, 25000, 30000]
+
+  # ========== 自适应控制 ==========
+  enable_adaptive_control: True
+  densify_start: 500
+  densify_end: 4000
+  densify_interval: 100
+  relocate_end: 4000
+  dead_threshold: 0.01
+  cap_max: 15000
+  enable_prune: True
+  prune_threshold: 0.002
+
+  # ========== Stage 1 自适应控制 ==========
+  stage1_densify_start: 6500
+  stage1_densify_end: 8000
+  stage1_relocate_end: 8000
+  stage1_cap_max: 15000
+
+optim_cfg:
+  position_lr: 0.00016
+  position_lr_final: 0.0000016
+  position_lr_delay_mult: 0.01
+  position_lr_max_steps: 30000
+  scaling_lr: 0.005
+  rotation_lr: 0.001
+  opacity_lr: 0.05
+  texture_alpha_lr: 0.01
+  texture_shading_lr: 0.01
+  tex_rgb_lr: 0.05
+  features_dc_lr: 0.0025
+  features_rest_lr: 0.000125
+
+loss_cfg:
+  lambda_dssim: 0.2
+  lambda_dist: 0.1
+  dist_start_iter: 3000
+  lambda_normal: 0.05
+  normal_start_iter: 3000
+  lambda_alpha_gaussian: 0.01
+  alpha_gaussian_range: [0, null]
+  max_impact_threshold: 0.1
+  lambda_alpha: 0.1
+  alpha_range: [0, null]
+  alpha_loss_type: l1
+  lambda_no_sh: 1
+  no_sh_range: [0, null]
+  lambda_chromaticity: 0
+  chroma_range: [1000, null]
+  lambda_shading_lum: 0
+  shading_lum_range: [1000, null]
+  lambda_shading_mean: 0.1
+  shading_mean_range: [0, 7000]

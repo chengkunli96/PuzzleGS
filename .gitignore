@@ -1,0 +1,59 @@
+# Python / runtime caches
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Training outputs and logs
+output/
+runs/
+wandb/
+events.out.tfevents*
+*.log
+
+# Model checkpoints and generated geometry
+*.pth
+*.pt
+*.ckpt
+*.npy
+*.npz
+*.ply
+
+# Large media / generated artifacts
+*.mp4
+*.avi
+*.mov
+*.pdf
+
+# Native build artifacts
+build/
+dist/
+*.egg-info/
+*.so
+*.o
+*.a
+*.dll
+*.dylib
+*.lib
+
+# CUDA / CMake intermediates
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+compile_commands.json
+*.cu.o
+*.cubin
+*.ptx
+
+# Editor / OS files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

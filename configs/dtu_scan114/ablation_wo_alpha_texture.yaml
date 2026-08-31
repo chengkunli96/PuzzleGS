@@ -1,0 +1,154 @@
+# Ablation: w/o Alpha Texture
+# 禁用 alpha texture，即所有 surfel 的 alpha patch 恒为 1.0（不学习）
+# 变化: use_alpha_texture: False, texture_alpha_lr: 0
+
+dataset_cfg:
+  type: scene
+  data_root_dir: ../../data/dtu/scan114
+  eval: True
+  background: [0, 0, 0]
+  save_init_pcd: True
+  save_cameras: True
+  shuffle: True
+  resolution_scales: [1.0]
+  resolution: 2
+
+model_cfg:
+  type: PuzzleGaussian3D_V3
+
+  init_mode: uv_grid
+  init_grid_resolution: 200
+  init_uv_grid_scale_factor: 0.8
+
+  init_uv_map_from: output/dtu_scan114/our_uvmap/TIMESTAMP/checkpoints/15000.pth
+
+  background: [0, 0, 0]
+
+  init_min_opacity: 0.05
+  init_max_scale: 0.1
+
+  patch_size: 16
+  alpha_init_image: assets/alpha_init_gaussian_small.png
+
+  stage_transition_iter: 6000
+  texture_freeze_iter: 4000
+
+  # ===== ABLATION: 禁用 alpha texture =====
+  use_alpha_texture: False
+
+  uv_net_cfg:
+    emb_dim: 128
+    pre_mlp_cfg:
+      use_tcnn: False
+      n_hidden_layers: 1
+      n_neurons: 128
+    mlp_cfg:
+      use_tcnn: False
+      n_hidden_layers: 2
+      n_neurons: 128
+    cutting_net_cfg:
+      enable: True
+      hidden_dim: 64
+      num_layers: 3
+      use_gate: False
+
+  inv_uv_net_cfg:
+    emb_dim: 128
+    n_sample_points: 2048
+    patch_scale: 8
+    xyz_offset: null
+    xyz_scale: null
+    pre_mlp_cfg:
+      use_tcnn: False
+      hash_grid_cfg: null
+      n_hidden_layers: 2
+      n_neurons: 128
+    mlp_cfg:
+      use_tcnn: False
+      n_hidden_layers: 2
+      n_neurons: 128
+
+  tex_cfg:
+    resolution: 1024
+
+  use_color_residual: True
+  residual_sh_degree: 3
+  geo_emb_dim: 128
+
+render_cfg:
+  type: puzzle_gs_v3_render_all
+  compute_cov3D_python: False
+  depth_ratio: 0.0
+  backface_culling:
+    enable: False
+    mode: hard
+    threshold: 0.0
+
+train_cfg:
+  num_iterations: 10000
+  visual_iters: [10, 50, 100, 500, 1000, 2000, 3000, 4000, 5000, 5999, 6000, 6001, 7000, 8000, 9000, 10000]
+  ckpt_iters: [5000, 8000, 10000]
+
+  enable_adaptive_control: True
+  densify_start: 500
+  densify_end: 4000
+  densify_interval: 100
+  relocate_end: 4000
+  dead_threshold: 0.01
+  cap_max: 150000
+  enable_prune: True
+  prune_threshold: 0.002
+
+  # Stage 1 配置
+  stage1_densify_start: 6500
+  stage1_densify_end: 8000
+  stage1_densify_interval: 100
+  stage1_relocate_end: 8000
+  stage1_dead_threshold: 0.01
+  stage1_cap_max: 100000
+  stage1_enable_prune: True
+  stage1_prune_threshold: 0.002
+
+optim_cfg:
+  position_lr: 0.00016
+  position_lr_final: 0.0000016
+  position_lr_delay_mult: 0.01
+  position_lr_max_steps: 30000
+  scaling_lr: 0.005
+  rotation_lr: 0.001
+  opacity_lr: 0.05
+
+  # ===== ABLATION: alpha texture LR 设为 0 =====
+  texture_alpha_lr: 0
+  texture_shading_lr: 0.01
+  tex_rgb_lr: 0.05
+
+  features_dc_lr: 0.0025
+  features_rest_lr: 0.000125
+
+loss_cfg:
+  lambda_dssim: 0.2
+
+  lambda_dist: 0.1
+  dist_start_iter: 3000
+  lambda_normal: 0.05
+  normal_start_iter: 3000
+
+  lambda_alpha_gaussian: 0.01
+  alpha_gaussian_range: [0, null]
+  max_impact_threshold: 0.1
+
+  lambda_alpha: 0.1
+  alpha_range: [0, null]
+  alpha_loss_type: l1
+
+  lambda_no_sh: 1
+  no_sh_range: [0, null]
+
+  lambda_chromaticity: 0
+  chroma_range: [1000, null]
+  lambda_shading_lum: 0
+  shading_lum_range: [1000, null]
+
+  lambda_shading_mean: 0.1
+  shading_mean_range: [0, 7000]
