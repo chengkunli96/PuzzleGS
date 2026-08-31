@@ -11,7 +11,7 @@ remote_dir=${REMOTE_DIR:?set REMOTE_DIR, e.g. /path/on/remote/PuzzleGS}
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd "${script_dir}"
 
-rsync -az --delete --delete-delay --info=progress2 --human-readable \
+rsync -az --delete --delete-delay --progress \
     --exclude=".git" \
     --exclude=".venv" \
     --exclude="output" \
