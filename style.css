@@ -238,7 +238,7 @@ h1 span {
   isolation: isolate;
   overflow: hidden;
   --split: 47%;
-  background: white;
+  background: #000;
 }
 .stage canvas {
   position: absolute;
@@ -247,7 +247,6 @@ h1 span {
   object-fit: cover;
   left: 0;
   top: 0;
-  mix-blend-mode: multiply;
 }
 .scan {
   position: absolute;
@@ -258,7 +257,7 @@ h1 span {
     Menlo,
     monospace;
   letter-spacing: 0.045em;
-  color: #696878;
+  color: #d3d1db;
 }
 .expand,
 .dismiss {
@@ -425,7 +424,7 @@ figure {
   overflow: hidden;
 }
 .projection {
-  background: white;
+  background: #000;
 }
 .projection video {
   display: block;
