@@ -187,9 +187,6 @@ h1 span {
 .pill:hover {
   border-color: currentColor;
 }
-.solid svg {
-  width: 15px;
-}
 .bar {
   gap: 20px;
   margin: 0 0 15px;
@@ -566,13 +563,6 @@ dialog::backdrop {
   top: -42px;
   right: 0;
 }
-.content > video {
-  display: block;
-  width: min(1180px, 94vw);
-  max-height: 80dvh;
-  background: black;
-  border-radius: 12px;
-}
 .content .scene {
   width: min(76dvh, 92vw, 760px);
 }
@@ -784,9 +774,6 @@ body:has(dialog[open]) {
 }
 .scene[data-scene='114'] canvas {
   top: 4%;
-}
-.content > video {
-  aspect-ratio: 16/9;
 }
 .material img[src$='chessboard.jpg'] {
   object-fit: none;

@@ -137,15 +137,6 @@ $('.dismiss').onclick = () => viewer.close();
 viewer.onclick = (e) => {
   if (e.target === viewer) viewer.close();
 };
-$('#watch').onclick = () => {
-  const video = document.createElement('video');
-  video.src = 'media/comparisons.mp4';
-  video.controls = video.playsInline = video.muted = true;
-  video.setAttribute('aria-label', 'DTU reconstructions and texture comparisons with Texture-GS');
-  content.append(video);
-  openModal('Supplementary video', () => video.pause());
-  video.play().catch(() => {});
-};
 
 function addScene([id, label, dataset]) {
   const scene = document.createElement('article');
