@@ -1,59 +1,45 @@
-# Python / runtime caches
-__pycache__/
-*.py[cod]
-*.pyo
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-
-# Virtual environments
-.venv/
-venv/
-env/
-
-# Training outputs and logs
-output/
-runs/
-wandb/
-events.out.tfevents*
-*.log
-
-# Model checkpoints and generated geometry
+# Local credentials and configuration
+AGENTS.md
+.env
+.env.*
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+# Datasets, experiment results and model weights
+/data/
+/output/
+/outputs/
+/experiments/
+/checkpoints/
+/tmp/
+/src/output/
+/src/tmp/
 *.pth
 *.pt
 *.ckpt
 *.npy
 *.npz
 *.ply
-
-# Large media / generated artifacts
-*.mp4
-*.avi
-*.mov
-*.pdf
-
-# Native build artifacts
+*.log
+events.out.tfevents.*
+# Environments, caches and native build products
+.venv/
+venv/
+runtime/
+__pycache__/
+*.py[cod]
+*.egg-info/
 build/
 dist/
-*.egg-info/
 *.so
+*.dylib
 *.o
 *.a
-*.dll
-*.dylib
-*.lib
-
-# CUDA / CMake intermediates
-CMakeFiles/
-CMakeCache.txt
-cmake_install.cmake
-compile_commands.json
-*.cu.o
-*.cubin
-*.ptx
-
-# Editor / OS files
+.cache/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+# macOS metadata
+._*
 .DS_Store
-Thumbs.db
-.vscode/
-.idea/

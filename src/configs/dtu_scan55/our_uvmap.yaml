@@ -1,0 +1,130 @@
+dataset_cfg:
+  type: scene
+  data_root_dir: ../data/dtu/scan55
+  eval: True
+  background: [0, 0, 0]
+  save_init_pcd: True
+  save_cameras: True
+  shuffle: True
+  resolution_scales: [1.0]
+  resolution: 2
+
+model_cfg:
+  type: MYUVMapGaussian3D
+  init_from: output/dtu_scan55/gaussian3d_base/TIMESTAMP/checkpoints/30000.pth
+  pcd_load_from: output/dtu_scan55/gaussian3d_base/TIMESTAMP/pcd.npy
+  background: [0, 0, 0]
+
+  enable_texture_shading: True
+  texture_resolution: 512
+  shading_hidden_dim: 64
+
+  grid_deforming_cfg:
+    enable: False
+    hidden_dim: 64
+    num_layers: 3
+    mode: offset
+    max_offset: 0.1
+
+  uv_net_cfg:
+    emb_dim: 128
+    aabb_min: [-1, -1, -1]
+    aabb_max: [1, 1, 1]
+    pre_mlp_cfg:
+      use_tcnn: False
+      n_hidden_layers: 1
+      n_neurons: 128
+    mlp_cfg:
+      use_tcnn: False
+      n_hidden_layers: 2
+      n_neurons: 128
+
+    cutting_net_cfg:
+      enable: True
+      hidden_dim: 64
+      num_layers: 3
+      use_gate: False
+  inv_uv_net_cfg:
+    emb_dim: 128
+    n_sample_points: 2048
+    pre_mlp_cfg:
+
+      use_tcnn: False
+      n_hidden_layers: 2
+      n_neurons: 128
+    mlp_cfg:
+      use_tcnn: False
+      n_hidden_layers: 2
+      n_neurons: 128
+  geo_emb_dim: 128
+
+  normal_net_cfg:
+    enable: True
+    mode: map
+
+    emb_dim: 128
+    pre_mlp_cfg:
+      use_tcnn: False
+      n_hidden_layers: 2
+      n_neurons: 128
+    mlp_cfg:
+      use_tcnn: False
+      n_hidden_layers: 2
+      n_neurons: 128
+
+    resolution: 512
+    sampler: grid_sample
+
+render_cfg:
+  type: render
+  convert_SHs_python: False
+  compute_cov3D_python: False
+
+train_cfg:
+  num_iterations: 15000
+  visual_iters: [100, 1000, 3000, 6000, 9000, 12000, 15000]
+  ckpt_iters: [3000, 6000, 9000, 12000, 15000]
+
+optim_cfg:
+  uv_net_lr: 0.0001
+  inv_uv_net_lr: 0.0001
+  cutting_net_lr: 0.0001
+  uv_net_milestones: [10000, ]
+  uv_net_gamma: 0.33
+
+  texture_lr: 0.01
+
+  grid_deforming_lr: 0.001
+
+  normal_net_lr: 0.001
+
+loss_cfg:
+  lambda_inverse: 1.0
+  inverse_range: [0, Null]
+  lambda_chamfer: 1.0
+  chamfer_range: [0, Null]
+
+  distortion_loss_type: svd
+
+  svd_target_sigma: 1.0
+  svd_max_sigma: 10.0
+  svd_conformal_weight: 1.0
+  svd_stretch_weight: 0.1
+  # PCD 3-2-3 Loss: pcd xyz -> uv -> xyz'
+  lambda_pcd323: 0
+  n_pcd323_samples: 2048
+  # Texture RGB Loss (L1 + SSIM)
+  lambda_texture: 0.1
+  lambda_dssim: 0.2
+
+  lambda_deform_repulsion: 0.1
+
+  # ========== Normal Alignment Loss ==========
+
+  lambda_normal_align: 0.1
+  normal_align_range: [3000, Null]
+
+  # ========== NormalNet Supervision Loss ==========
+
+  lambda_normal_net: 0.1
+  normal_net_range: [0, Null]

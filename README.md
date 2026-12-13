@@ -1,202 +1,126 @@
-# PuzzleGS: Learning Editable Texture Atlases from Object-Centric 3D Gaussian Splatting
+# PuzzleGS
 
-Official implementation of **PuzzleGS**, an editable 3D Gaussian representation that organizes surface-aligned Gaussians as adaptive puzzle pieces in a shared canonical texture atlas. Texture replacement and painting modify only the global atlas, preserving geometry and the remaining appearance factors without retraining.
+**Learning Editable Texture Atlases from Object-Centric 3D Gaussian Splatting**
 
-## Method Overview
+PuzzleGS turns a set of calibrated object photographs into Gaussian surfels with **one editable RGB texture atlas**. Replace the entire texture or paint a detail once in UV space, then render the result from new viewpoints without retraining.
 
-PuzzleGS is trained in three stages:
+[Installation](#installation) · [Run the complete pipeline](#run-the-complete-pipeline) · [Stage-by-stage training](#stage-by-stage-training) · [Inference](#inference-and-evaluation) · [Texture replacement and editing](#texture-replacement-and-editing)
 
-1. **Geometry reconstruction** — Train a standard 3DGS (or 2DGS) model to obtain frozen surface geometry.
-2. **Neural UV parameterization** — On the frozen geometry, learn a distortion-aware bidirectional mapping between 3D space and the atlas domain:
-   - `UVNet`: `xyz -> uv` (with an optional `CuttingNet` for surfaces that require cuts)
-   - `InvUVNet`: `uv -> xyz`
+## Method
 
-   Training combines cycle consistency, Chamfer distance, normal alignment, and an SVD-based distortion loss.
-3. **PuzzleGS optimization** — Optimize surfels with a global 2D texture atlas. A customized CUDA rasterizer performs per-pixel atlas queries within each surfel footprint using a Jacobian-based texture-coordinate approximation.
+The paper uses a **single UV chart**. Starting from a pretrained 3D Gaussian Splatting model, PuzzleGS learns a distortion-regularized mapping between the frozen geometry and a 2D square. The inverse mapping initializes surface-aligned Gaussians. During rendering, a local Jacobian approximation lets each pixel within a surfel sample a different atlas coordinate.
 
-Rendered color is factorized as:
-
-```text
-Texture surfel (Layer 0):
-  color = shading_texture_sample * global_texture(uv + J * delta_xyz) + SH_residual
-
-Residual surfel (Layer 1):
-  color = per_surfel_rgb_texture_sample + SH_residual
-```
-
-Dual-layer training: Stage 0 trains Layer 0 texture surfels jointly with the global atlas; Stage 1 freezes Layer 0 and the atlas, then trains a residual surfel layer that recovers localized details poorly represented by a single atlas.
-
-## Repository Structure
-
-```text
-.
-├── train.py                      # Unified training entry (all three stages)
-├── render_v3.py                  # Rendering / decomposition / metrics for PuzzleGS
-├── eval_all_v3.py                # Batch evaluation over scenes
-├── eval_ablation_v3.py           # Ablation evaluation
-├── retexture_v3.py               # Global texture replacement test
-├── extract_pcd.py                # Extract point cloud from geometry checkpoint (for UV stage)
-├── make_chessboard.py            # Generate chessboard test textures
-├── configs/<scene>/              # Per-scene configs (DTU)
-│   ├── gaussian3d_base.yaml      #   Stage 1: 3DGS geometry
-│   ├── gaussian2d_base.yaml      #   Stage 1 (alt.): 2DGS geometry
-│   ├── our_uvmap.yaml            #   Stage 2: UV parameterization
-│   ├── our_gaussian3d_v3.yaml    #   Stage 3: PuzzleGS
-│   └── ablation_*.yaml           #   Ablations (dtu_scan114)
-├── scripts/                      # Pipeline / ablation / retexture runners
-├── models/
-│   ├── gaussian3d.py             # 3DGS baseline
-│   ├── gaussian2d.py             # 2DGS surfel baseline
-│   ├── my_uv_map_gaussian3d.py   # UV parameterization stage
-│   ├── puzzle_gs_v3.py           # PuzzleGS model
-│   └── modules/my_uv_net.py      # UVNet / InvUVNet / CuttingNet / NormalMap
-├── render/
-│   ├── render.py                 # 3DGS renderer
-│   ├── render_2dgs.py            # 2DGS renderer
-│   └── puzzle_gs_v3_render.py    # PuzzleGS renderer
-├── dataset/  losses/  utils/     # Data loading, losses, common utilities
-└── submodules/
-    ├── diff-puzzle-rasterization/   # PuzzleGS CUDA rasterizer
-    ├── diff-gaussian-rasterization/ # 3DGS rasterizer
-    ├── diff-surfel-rasterization/   # 2DGS rasterizer
-    └── simple-knn/
-```
+The editable surfels combine the shared atlas with local shading, alpha textures and view-dependent spherical harmonics (SH). A second layer of residual surfels recovers details that the atlas cannot represent well. This separation lets an edit change surface color while retaining learned shadows and highlights.
 
 ## Installation
 
-Linux + CUDA is required. Tested with PyTorch + CUDA 11.x.
+Use Linux, Python 3.10, an NVIDIA GPU and a compatible CUDA toolkit. Follow the [installation guide](docs/INSTALL.md) to install PyTorch, PyTorch3D and the Python dependencies. From the repository root, build and verify the four native extensions.
 
 ```bash
-pip install -r requirements.txt
-
-# External CUDA/3D dependencies
-pip install "git+https://github.com/facebookresearch/pytorch3d.git"
-pip install "git+https://github.com/NVlabs/nvdiffrast"
-pip install "git+https://github.com/NVlabs/tiny-cuda-nn/#subdirectory=bindings/torch"
-
-# Vendored CUDA rasterizers
-pip install submodules/simple-knn
-pip install submodules/diff-gaussian-rasterization
-pip install submodules/diff-surfel-rasterization
-pip install submodules/diff-puzzle-rasterization
+./install.sh
 ```
 
-## Data
+## Run the complete pipeline
 
-The provided configs use the DTU dataset with the following layout:
+[Prepare a DTU or Blender scene](docs/DATA.md) and choose a new run directory outside the dataset. Both chart counts use [train_pipeline.py](train_pipeline.py). Run one command below or [train stage by stage](#stage-by-stage-training).
 
-```text
-<repo_parent>/../data/dtu/scan114   # i.e. data_root_dir: ../../data/dtu/scan114
-```
-
-Adjust `dataset_cfg.data_root_dir` in `configs/<scene>/*.yaml` to your local data path if needed.
-
-## Training
-
-The full three-stage pipeline for one scene:
+**Single chart · Paper method** — DTU scan55
 
 ```bash
-bash scripts/run_pipeline.sh dtu_scan114
+python train_pipeline.py --charts 1 --data-root /path/to/dtu/scan55 --run output/scan55
 ```
 
-Or run the stages manually:
-
-### 1. Geometry
+**Four charts · Extension** — [Blender chair with the required initializer](docs/DATA.md#blender-four-chart-inputs)
 
 ```bash
-python train.py configs/dtu_scan114/gaussian3d_base.yaml --workspace ./output/dtu_scan114
+python train_pipeline.py --charts 4 --data-root /path/to/chair --run output/chair
 ```
 
-Then extract the point cloud used by the UV stage:
+The full pipeline trains all four stages and renders the test split. Open `inference/preview-000.png` in the run directory to compare the reference, full reconstruction and atlas-only render. You can now [edit the texture](#texture-replacement-and-editing).
+
+For a quick check, add `--smoke-test` and use a separate directory. Use `--memory-gib` to adjust the default 8 GiB PyTorch allocator limit per training process.
+
+## Stage-by-stage training
+
+Choose a new run directory and set `charts=1` or `charts=4`. Both use the same four commands.
 
 ```bash
-python extract_pcd.py configs/dtu_scan114/gaussian3d_base.yaml \
-  --resume_from output/dtu_scan114/gaussian3d_base/<timestamp>/checkpoints/30000.pth \
-  --save_path   output/dtu_scan114/gaussian3d_base/<timestamp>/pcd.npy
+scene=/path/to/dtu/scan55
+run=output/scan55
+charts=1
+
+# 1. Train the 3DGS geometry.
+python train_pipeline.py --run "$run" --stage geometry --data-root "$scene" --charts "$charts"
+
+# 2. Extract Gaussian centers.
+python train_pipeline.py --run "$run" --stage extract
+
+# 3. Learn the forward and inverse UV maps.
+python train_pipeline.py --run "$run" --stage uv
+
+# 4. Freeze the UV maps and train the editable and residual layers.
+python train_pipeline.py --run "$run" --stage puzzle
 ```
 
-### 2. UV parameterization
+Each stage reads the run settings and previous outputs from `$run`. Set optional flags such as `--smoke-test` or `--preset dtu_scan114` on the geometry command. For custom settings, see the underlying [single-chart](docs/SINGLE_CHART.md) and [four-chart](docs/BLENDER.md#run-individual-stages) commands.
 
-Set `model_cfg.init_from` and `model_cfg.pcd_load_from` in `configs/dtu_scan114/our_uvmap.yaml` (replace the `TIMESTAMP` placeholders with your run), then:
+## Inference and evaluation
+
+After stage 4, render the held-out views. Skip this command if you ran the complete pipeline.
 
 ```bash
-python train.py configs/dtu_scan114/our_uvmap.yaml --workspace ./output/dtu_scan114
+python train_pipeline.py --run "$run" --stage inference
 ```
 
-### 3. PuzzleGS
-
-Set `model_cfg.init_uv_map_from` in `configs/dtu_scan114/our_gaussian3d_v3.yaml` to the Stage-2 checkpoint, then:
+See `$run/inference/summary.json` for per-view and mean PSNR and SSIM. For an existing checkpoint outside the pipeline, use [infer.py](infer.py) with the matching configuration and scene.
 
 ```bash
-python train.py configs/dtu_scan114/our_gaussian3d_v3.yaml --workspace ./output/dtu_scan114
+python infer.py --config output/scan55/puzzle/config.yaml \
+  --checkpoint output/scan55/puzzle/checkpoints/10000.pth \
+  --data-root /path/to/dtu/scan55 --output output/scan55/render \
+  --layer0-views 0 1 2 --preview
 ```
 
-Representative PuzzleGS config keys:
+This renders all test views and saves atlas-only comparisons for views 0, 1 and 2. See [layer evaluation](docs/SINGLE_CHART.md#evaluate-the-layers-separately) to inspect shading and residuals separately.
 
-```yaml
-model_cfg:
-  init_mode: uv_grid           # initialize surfels from a UV grid via InvUVNet
-  init_grid_resolution: 64
-  stage_transition_iter: 6000  # Layer 0 -> Layer 1 transition
-  texture_freeze_iter: 4000
-  patch_size: 16
-  tex_cfg: { resolution: 1024 }
-  use_color_residual: True
-  residual_sh_degree: 3
-```
+## Texture replacement and editing
 
-## Rendering & Evaluation
+The editor loads the final checkpoint from the run directory for either chart count. We provide a few [sample textures](src/assets/textures) for reference.
 
 ```bash
-python render_v3.py configs/dtu_scan114/our_gaussian3d_v3.yaml \
-  --checkpoint output/dtu_scan114/our_gaussian3d_v3/<timestamp>/checkpoints/10000.pth \
-  --decomposed
+run=output/scan55  # Use output/chair for the four-chart example.
+edits="$run/edits"
 ```
 
-Batch evaluation over scenes (auto-discovers the latest checkpoints under `output/`):
+### Replace the texture
 
 ```bash
-python eval_all_v3.py --scenes dtu_scan114 dtu_scan118 --decomposed
+# Checkerboard
+python train_pipeline.py --run "$run" --stage edit --views 0 1 2 \
+  --replace src/assets/textures/chessboard.png --output "$edits/chessboard"
+
+# Red brick
+python train_pipeline.py --run "$run" --stage edit --views 0 1 2 \
+  --replace src/assets/textures/red_brick.png --output "$edits/red_brick"
+
+# Your own texture (use an opaque RGB or RGBA PNG)
+python train_pipeline.py --run "$run" --stage edit --views 0 1 2 \
+  --replace /path/to/texture.png --output "$edits/custom"
 ```
 
-## Texture Replacement
+### Edit a local region
+
+Export the learned atlas.
 
 ```bash
-bash scripts/run_retexture_v3.sh dtu_scan114
-# or
-python retexture_v3.py --scenes dtu_scan114 \
-  --textures ./assets/mytexture/chessboard.png ./assets/mytexture/wood.png \
-  --output-root ./output
+python train_pipeline.py --run "$run" --stage edit --export-only --output "$edits/source"
 ```
 
-The script saves the original atlas, swaps in each input texture, and renders the edited multi-view results.
-
-## Ablations
-
-Ablation configs for `dtu_scan114` (`ablation_wo_*.yaml`) cover residual surfels, shading texture, alpha texture, SH residual, and shading regularization:
+Edit `$edits/source/texture_map.png` and save it as `$edits/painted.png` without resizing. For four charts, preserve the 2 × 2 layout. Render the changed texture from three test views.
 
 ```bash
-bash scripts/run_ablation_v3.sh dtu_scan114
+python train_pipeline.py --run "$run" --stage edit --views 0 1 2 \
+  --paint "$edits/painted.png" --output "$edits/local"
 ```
 
-## Output Layout
-
-```text
-output/<scene>/<run_name>/<timestamp>/
-├── checkpoints/    # model checkpoints
-├── pcds/           # point cloud visualizations
-├── config.yaml     # expanded config of the run
-└── events.out.*    # TensorBoard logs
-```
-
-```bash
-tensorboard --logdir ./output
-```
-
-## Acknowledgements
-
-This codebase builds upon [3D Gaussian Splatting](https://github.com/graphdeco-inria/gaussian-splatting), [2D Gaussian Splatting](https://github.com/hbb1/2d-gaussian-splatting), [Texture-GS](https://github.com/slothfulxtx/Texture-GS), [nvdiffrast](https://github.com/NVlabs/nvdiffrast), and [tiny-cuda-nn](https://github.com/NVlabs/tiny-cuda-nn).
-
-## License
-
-MIT — see [LICENSE](LICENSE).
+For a standalone checkpoint, replace `--run "$run"` with `--checkpoint /path/to/model.pth --config /path/to/config.yaml` in the edit commands.
