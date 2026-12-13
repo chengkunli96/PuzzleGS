@@ -8,11 +8,10 @@ const names = { chessboard: 'Checkerboard', red_brick: 'Red brick', cloud: 'Clou
 const scenes = [
   ['114', 'Maitreya', 'DTU'],
   ['man', 'Man', 'BlendedMVS'],
-  ['106', 'Doves', 'DTU'],
+  ['hotdog', 'Hotdog', 'Blender'],
   ['chair', 'Chair', 'Blender'],
   ['egg', 'Egg', 'BlendedMVS'],
-  ['65', 'Skull', 'DTU'],
-  ['hotdog', 'Hotdog', 'Blender'],
+  ['106', 'Doves', 'DTU'],
   ['bear', 'Bear', 'BlendedMVS'],
   ['83', 'Figurine', 'DTU'],
   ['ficus', 'Ficus', 'Blender'],
@@ -259,7 +258,11 @@ function filterScenes(dataset) {
     card.hidden = dataset !== '' && card.dataset.collection !== dataset;
   }
 }
-for (const tab of tabs) tab.onclick = () => filterScenes(tab.dataset.filter);
+for (const tab of tabs) {
+  const dataset = tab.dataset.filter;
+  $('span', tab).textContent = scenes.filter(([, , name]) => !dataset || name === dataset).length;
+  tab.onclick = () => filterScenes(dataset);
+}
 
 function setExpanded(expanded) {
   if (expanded && $('#scenes').childElementCount === featured) scenes.slice(featured).forEach(addScene);
