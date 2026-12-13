@@ -92,10 +92,10 @@ const painting = group($('.painting .toggle'));
 register($('.projection'), $('.projection video'), painting);
 $('#paint').onclick = (event) => {
   const original = $('.projection').classList.toggle('original');
-  $('#atlas').src = 'media/' + (original ? 'atlas' : 'painted') + '.jpg';
+  $('#atlas').src = 'media/buddha-' + (original ? 'atlas' : 'painted') + '.jpg';
   $('#atlas').alt = original
-    ? 'Original rabbit texture atlas'
-    : 'Rabbit atlas with an orange flower on its shoulder';
+    ? 'Original Maitreya Buddha texture atlas'
+    : 'Maitreya Buddha texture atlas with an orange flower on the belly';
   event.currentTarget.textContent = original ? 'Show painting' : 'Show original';
   event.currentTarget.setAttribute('aria-pressed', String(!original));
 };
@@ -143,6 +143,7 @@ for (const scene of document.querySelectorAll('.gallery .scene')) {
     poster = new Image();
   video.muted = video.playsInline = video.loop = true;
   video.preload = 'none';
+  if (scene.dataset.split) wipe.value = scene.dataset.split;
   wipe.setAttribute('aria-label', label + ' original percentage');
   select.setAttribute('aria-label', label + ' replacement texture');
   for (const key of scene.dataset.textures.split(' ')) select.add(new Option(names[key], key));

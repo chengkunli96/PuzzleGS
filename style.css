@@ -695,7 +695,7 @@ body:has(dialog[open]) {
     transition: none !important;
   }
 }
-.scene[data-scene='rabbit'] canvas {
+.scene[data-scene='buddha'] canvas {
   top: 4%;
 }
 .scene[data-scene='skull'] canvas {
