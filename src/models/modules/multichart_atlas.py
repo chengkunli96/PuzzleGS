@@ -1,7 +1,7 @@
 """Four-chart UV mapping shared by UV training and PuzzleGS V3.
 
 The module hierarchy and Fourier ordering are part of the checkpoint format.
-See THIRD_PARTY_NOTICES.md for attribution.
+See LICENSES/Four-chart-UV-MIT.txt for attribution.
 """
 import math
 

@@ -1,7 +1,7 @@
 """Fit a four-chart map to frozen Gaussian centers.
 
 This stage optimizes UV coordinates without texture supervision.
-See THIRD_PARTY_NOTICES.md for attribution.
+See LICENSES/Four-chart-UV-MIT.txt for attribution.
 """
 import json
 from time import monotonic
