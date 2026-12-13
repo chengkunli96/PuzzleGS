@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PuzzleGS — Learning Editable Texture Atlases from Object-Centric 3D Gaussian Splatting</title>
+    <meta
+      name="description"
+      content="Explore texture replacement and local painting on Gaussian splats. Compare synchronized PuzzleGS renders from novel viewpoints."
+    />
+    <link rel="icon" href="media/mark.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="page.js"></script>
+  </head>
+  <body id="top">
+    <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+      <symbol id="play" viewBox="0 0 24 24">
+        <path d="M6 4q0-2 2-1l13 8q1 1 0 2L8 21q-2 1-2-1z" fill="currentColor" stroke="none" />
+      </symbol>
+      <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4" /></symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13" /></symbol>
+      <symbol id="expand" viewBox="0 0 24 24"><path d="M14 4h6v6m0-6-7 7M4 14v6h6m-6 0 7-7" /></symbol>
+      <symbol id="compare" viewBox="0 0 24 24"><path d="m8 8-4 4 4 4m8-8 4 4-4 4" /></symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5" /></symbol>
+      <symbol id="code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16" /></symbol>
+      <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+    </svg>
+    <header class="wrap">
+      <a class="brand" href="#top"><img src="media/mark.svg" alt="" width="30" height="30" />PuzzleGS</a>
+      <nav aria-label="Main">
+        <a href="#results">Results</a><a href="#editing">Editing</a><a href="#method">Method</a
+        ><a href="#evaluation">Evaluation</a>
+      </nav>
+      <a class="repo" href="https://github.com/chengkunli96/PuzzleGS#installation"
+        >Get started <svg><use href="#arrow" /></svg
+      ></a>
+    </header>
+    <main>
+      <section class="intro" aria-label="PuzzleGS">
+        <svg class="mesh" viewBox="0 0 450 300" aria-hidden="true"></svg>
+        <svg class="mesh right" viewBox="0 0 450 300" aria-hidden="true"></svg>
+        <h1>Puzzle<span>GS</span></h1>
+        <p class="title">
+          Learning Editable Texture Atlases from<br />
+          Object-Centric 3D Gaussian Splatting
+        </p>
+        <div class="actions">
+          <button class="solid" id="watch">
+            <svg><use href="#play" /></svg>Watch video
+          </button>
+          <a class="pill" href="https://github.com/chengkunli96/PuzzleGS/tree/main"
+            ><svg><use href="#code" /></svg>View code</a
+          >
+        </div>
+      </section>
+      <section id="results" class="wrap">
+        <div class="bar">
+          <h2>Texture replacement</h2>
+          <span class="hint"
+            ><svg><use href="#compare" /></svg>Drag to compare</span
+          >
+          <button class="toggle">
+            <svg><use href="#pause" /></svg><span>Pause</span>
+          </button>
+        </div>
+        <div class="gallery">
+          <article class="scene" data-scene="rabbit" data-textures="chessboard ice" data-scan="055">
+            <h3>Rabbit</h3>
+          </article>
+          <article class="scene" data-scene="skull" data-textures="ice chessboard" data-scan="065">
+            <h3>Skull</h3>
+          </article>
+          <article class="scene" data-scene="doves" data-textures="red_brick wood" data-scan="106">
+            <h3>Doves</h3>
+          </article>
+        </div>
+        <p class="caption">
+          Original reconstruction on the left, edited atlas on the right. Select a texture to change the
+          pattern.
+        </p>
+        <noscript
+          >Enable JavaScript for the interactive comparisons or
+          <a href="media/comparisons.mp4">watch the comparison video</a>.</noscript
+        >
+      </section>
+      <div class="wrap lower">
+        <section class="painting" id="editing">
+          <div class="copy">
+            <p class="eyebrow">Local texture editing</p>
+            <h2>Paint once. <br />See it from new views.</h2>
+            <p>
+              We painted a flower on the rabbit’s flat RGB atlas. As the camera moves, the flower stays on
+              its shoulder and follows the shading of the fur. The geometry and lighting parameters stay
+              fixed.
+            </p>
+            <button class="pill" id="paint" aria-pressed="true">Show original</button>
+            <button class="toggle">
+              <svg><use href="#pause" /></svg><span>Pause</span>
+            </button>
+          </div>
+          <figure>
+            <img
+              id="atlas"
+              src="media/painted.jpg"
+              loading="lazy"
+              width="640"
+              height="640"
+              alt="Rabbit atlas with an orange flower painted on the shoulder"
+            />
+            <figcaption>2D texture atlas</figcaption>
+          </figure>
+          <figure>
+            <div class="projection">
+              <video
+                muted
+                playsinline
+                loop
+                preload="none"
+                poster="media/rabbit-flower.jpg"
+                src="media/rabbit-flower.mp4"
+                aria-label="Moving view of the painted rabbit"
+              ></video>
+            </div>
+            <figcaption>Novel-view rendering</figcaption>
+          </figure>
+        </section>
+        <section id="method">
+          <p class="eyebrow">Method</p>
+          <h2>How PuzzleGS works</h2>
+          <p class="summary">
+            PuzzleGS gives a Gaussian scene a shared 2D texture that you can edit in an image editor. Once
+            trained, the model can render a new pattern or a painted detail from other viewpoints without
+            retraining.
+          </p>
+          <div class="steps">
+            <div>
+              <h3>01 &nbsp; Learn the atlas</h3>
+              <p>
+                We freeze the reconstructed geometry and learn maps between 3D surface points and 2D texture
+                coordinates. Distortion losses limit stretching.
+              </p>
+            </div>
+            <div>
+              <h3>02 &nbsp; Sample each pixel</h3>
+              <p>
+                A surface-aligned Gaussian covers a patch of the object. A local Jacobian estimates where
+                each pixel in that patch should sample the atlas.
+              </p>
+            </div>
+            <div>
+              <h3>03 &nbsp; Keep the shading</h3>
+              <p>
+                The atlas holds editable color. Separate shading and view-dependent terms retain lighting
+                cues. A second layer of surfels recovers fine details.
+              </p>
+            </div>
+          </div>
+          <a href="media/method.png" class="diagram" target="_blank" rel="noopener"
+            ><img
+              loading="lazy"
+              src="media/method.png"
+              alt="PuzzleGS pipeline, from 3DGS surface sampling and UV mapping to dual-layer rendering. Open full-size diagram."
+          /></a>
+          <p class="caption">
+            The paper uses a single chart. Holes and complex topology can cause overlap or stretching.
+            Details stored in the residual layer can keep their original color after a texture swap.
+          </p>
+        </section>
+        <section id="evaluation">
+          <p class="eyebrow">Evaluation</p>
+          <h2>Novel views on DTU</h2>
+          <p class="summary">
+            These scores measure reconstruction on held-out views before editing. The videos above use
+            separate camera paths to show how textures move across the surface.
+          </p>
+          <div class="table" tabindex="0" role="region" aria-label="DTU reconstruction metrics">
+            <table>
+              <thead>
+                <tr>
+                  <th>Method</th>
+                  <th>Editable atlas</th>
+                  <th>PSNR ↑</th>
+                  <th>SSIM ↑</th>
+                  <th>LPIPS ↓</th>
+                  <th>L1 ↓</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th>3DGS</th>
+                  <td>No</td>
+                  <td>30.20</td>
+                  <td>0.9106</td>
+                  <td>0.1446</td>
+                  <td>0.0121</td>
+                </tr>
+                <tr>
+                  <th>2DGS</th>
+                  <td>No</td>
+                  <td>28.89</td>
+                  <td>0.8839</td>
+                  <td>0.1540</td>
+                  <td>0.0139</td>
+                </tr>
+                <tr>
+                  <th>Texture-GS</th>
+                  <td>Yes</td>
+                  <td>29.43</td>
+                  <td>0.8982</td>
+                  <td>0.1438</td>
+                  <td>0.0133</td>
+                </tr>
+                <tr>
+                  <th>PuzzleGS</th>
+                  <td>Yes</td>
+                  <td>30.00</td>
+                  <td>0.9063</td>
+                  <td>0.1157</td>
+                  <td>0.0123</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="caption">From the PuzzleGS paper, Table 1. Arrows indicate the preferred direction.</p>
+        </section>
+      </div>
+    </main>
+    <footer class="wrap">
+      <a class="brand" href="#top"><img src="media/mark.svg" alt="" width="26" height="26" />PuzzleGS</a
+      ><a href="#top">Back to top ↑</a>
+    </footer>
+    <dialog id="viewer" aria-label="Expanded view">
+      <button class="dismiss" aria-label="Close">
+        <svg><use href="#close" /></svg>
+      </button>
+      <div class="content"></div>
+    </dialog>
+    <template id="player">
+      <div class="stage">
+        <canvas width="624" height="624"></canvas>
+        <span class="scan"></span>
+        <button class="expand">
+          <svg><use href="#expand" /></svg>
+        </button>
+        <div class="divider">
+          <svg><use href="#compare" /></svg>
+        </div>
+        <input class="wipe" type="range" min="0" max="100" value="47" />
+      </div>
+      <div class="meta">
+        <label class="material"
+          ><img alt="" width="22" height="22" /><span></span><svg><use href="#down" /></svg
+          ><select></select
+        ></label>
+      </div>
+    </template>
+  </body>
+</html>
