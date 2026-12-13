@@ -126,7 +126,7 @@ nav {
 }
 .mesh {
   position: absolute;
-  top: 2%;
+  top: -9%;
   left: 0;
   width: min(34vw, 560px);
   height: 96%;
@@ -153,7 +153,20 @@ h1 span {
   line-height: 1.26;
   letter-spacing: -0.035em;
   font-weight: 600;
-  margin: 12px 0 25px;
+  margin: 12px 0 0;
+}
+.tldr {
+  max-width: min(740px, 80vw);
+  margin: 18px auto 22px;
+  color: #535362;
+  font-size: clamp(15px, 1.2vw, 17px);
+  line-height: 1.6;
+  text-wrap: balance;
+}
+.tldr strong {
+  margin-right: 0.35em;
+  color: var(--accent);
+  font-weight: 800;
 }
 .actions {
   justify-content: center;
@@ -671,7 +684,11 @@ body:has(dialog[open]) {
   }
   .title {
     font-size: clamp(16px, 4.55vw, 22px);
-    margin: 12px auto 22px;
+  }
+  .tldr {
+    max-width: min(460px, 92vw);
+    margin: 14px auto 18px;
+    font-size: 14px;
   }
   .pill,
   .solid {
