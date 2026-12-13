@@ -4,7 +4,29 @@ const viewer = $('#viewer');
 const content = $('.content');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const players = [];
-const names = { chessboard: 'Checkerboard', ice: 'Ice', wood: 'Wood', red_brick: 'Red brick' };
+const names = { chessboard: 'Checkerboard', red_brick: 'Red brick', cloud: 'Clouds' };
+const scenes = [
+  ['114', 'Maitreya', 'DTU'],
+  ['man', 'Man', 'BlendedMVS'],
+  ['106', 'Doves', 'DTU'],
+  ['chair', 'Chair', 'Blender'],
+  ['egg', 'Egg', 'BlendedMVS'],
+  ['65', 'Skull', 'DTU'],
+  ['hotdog', 'Hotdog', 'Blender'],
+  ['bear', 'Bear', 'BlendedMVS'],
+  ['83', 'Figurine', 'DTU'],
+  ['ficus', 'Ficus', 'Blender'],
+  ['clock', 'Clock', 'BlendedMVS'],
+  ['55', 'Rabbit', 'DTU'],
+  ['lego', 'Lego', 'Blender'],
+  ['dog', 'Dog', 'BlendedMVS'],
+  ['mic', 'Mic', 'Blender'],
+  ['69', 'Snowman', 'DTU'],
+  ['97', 'Groceries', 'DTU'],
+  ['110', 'Gold statue', 'DTU'],
+  ['118', 'Angel', 'DTU'],
+  ['122', 'Owl', 'DTU'],
+];
 
 // Sample a folded surface on a regular UV grid for the header.
 for (const [side, svg] of [...document.querySelectorAll('.mesh')].entries()) {
@@ -126,14 +148,18 @@ $('#watch').onclick = () => {
   video.play().catch(() => {});
 };
 
-for (const scene of document.querySelectorAll('.gallery .scene')) {
-  const title = $('h3', scene);
-  const label = title.textContent;
+function addScene([id, label, dataset]) {
+  const scene = document.createElement('article');
+  scene.className = 'scene';
+  scene.dataset.scene = id;
+  scene.dataset.collection = dataset;
+  const title = document.createElement('h3');
+  title.textContent = label;
   scene.append($('#player').content.cloneNode(true));
   const stage = $('.stage', scene),
     meta = $('.meta', scene);
   meta.prepend(title);
-  $('.scan', scene).textContent = scene.dataset.scan;
+  $('.scan', scene).textContent = dataset + ' / ' + id.padStart(3, '0');
   const canvas = $('canvas', scene),
     ctx = canvas.getContext('2d', { alpha: false });
   const wipe = $('.wipe', scene),
@@ -143,19 +169,21 @@ for (const scene of document.querySelectorAll('.gallery .scene')) {
     poster = new Image();
   video.muted = video.playsInline = video.loop = true;
   video.preload = 'none';
-  if (scene.dataset.split) wipe.value = scene.dataset.split;
+  if (id === '114') wipe.value = '59';
   wipe.setAttribute('aria-label', label + ' original percentage');
   select.setAttribute('aria-label', label + ' replacement texture');
-  for (const key of scene.dataset.textures.split(' ')) select.add(new Option(names[key], key));
+  for (const [key, name] of Object.entries(names)) select.add(new Option(name, key));
 
-  // Both views share one video frame, including during pauses and seeks.
+  // Each frame packs the original and the three textures in menu order.
   function draw() {
     const source = video.readyState >= 2 ? video : poster;
     if (source === poster && (!poster.complete || !poster.naturalWidth)) return;
-    const size = canvas.width,
-      x = Math.round((size * wipe.valueAsNumber) / 100);
+    const size = source === video ? video.videoHeight : poster.naturalHeight;
+    if (canvas.width !== size) canvas.width = canvas.height = size;
+    const x = Math.round((size * wipe.valueAsNumber) / 100);
+    const offset = (select.selectedIndex + 1) * size;
     if (x) ctx.drawImage(source, 0, 0, x, size, 0, 0, x, size);
-    if (x < size) ctx.drawImage(source, size + x, 0, size - x, size, x, 0, size - x, size);
+    if (x < size) ctx.drawImage(source, offset + x, 0, size - x, size, x, 0, size - x, size);
   }
   let callback;
   function cancelDraw() {
@@ -187,28 +215,20 @@ for (const scene of document.querySelectorAll('.gallery .scene')) {
     draw();
   };
   select.onchange = () => {
-    const previousTime = video.currentTime;
-    video.onloadedmetadata = () => {
-      if (previousTime) video.currentTime = previousTime;
-    };
-    const key = select.value,
-      file = 'media/' + scene.dataset.scene + '-' + key;
+    const key = select.value;
     $('img', material).src = 'media/' + key + '.jpg';
     $('span', material).textContent = names[key];
     canvas.setAttribute(
       'aria-label',
       label + ' reconstruction and ' + names[key] + ' texture on the same camera path',
     );
-    poster.src = file + '.jpg';
-    video.src = file + '.mp4';
-    if (previousTime) {
-      video.preload = 'auto';
-      video.load();
-    }
-    update();
+    draw();
   };
   wipe.oninput();
   select.onchange();
+  poster.src = 'media/scenes/' + id + '.jpg';
+  video.src = 'media/scenes/' + id + '.mp4';
+  $('#scenes').append(scene);
   register(scene, video, comparisons);
   const expand = $('.expand', scene);
   expand.setAttribute('aria-label', 'Enlarge ' + label + ' comparison');
@@ -225,3 +245,33 @@ for (const scene of document.querySelectorAll('.gallery .scene')) {
     });
   };
 }
+
+const more = $('#more');
+const filters = $('.filters');
+const tabs = [...filters.querySelectorAll('[data-filter]')];
+const featured = 3;
+scenes.slice(0, featured).forEach(addScene);
+more.hidden = false;
+
+function filterScenes(dataset) {
+  for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.filter === dataset));
+  for (const card of $('#scenes').children) {
+    card.hidden = dataset !== '' && card.dataset.collection !== dataset;
+  }
+}
+for (const tab of tabs) tab.onclick = () => filterScenes(tab.dataset.filter);
+
+function setExpanded(expanded) {
+  if (expanded && $('#scenes').childElementCount === featured) scenes.slice(featured).forEach(addScene);
+  filters.hidden = !expanded;
+  more.setAttribute('aria-expanded', String(expanded));
+  $('span', more).textContent = expanded ? 'See less' : 'See more';
+  filterScenes('');
+  if (!expanded) {
+    for (const card of [...$('#scenes').children].slice(featured)) card.hidden = true;
+  }
+  (expanded ? tabs[0] : more).focus({ preventScroll: true });
+  $('#results').scrollIntoView({ block: 'start', behavior: 'instant' });
+}
+more.onclick = () => setExpanded(filters.hidden);
+$('#collapse').onclick = () => setExpanded(false);

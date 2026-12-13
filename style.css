@@ -219,6 +219,57 @@ h1 span {
   width: 15px;
   height: 15px;
 }
+#results {
+  scroll-margin-top: 24px;
+}
+#more {
+  margin: 18px auto 0;
+}
+#more[hidden] {
+  display: none;
+}
+#more[aria-expanded='true'] svg,
+#collapse svg {
+  transform: rotate(180deg);
+}
+.filters:not([hidden]),
+.filters [role='group'],
+#collapse {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.filters {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.filters button {
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 22px;
+}
+.filters span {
+  margin-left: 3px;
+  font-size: 12px;
+  opacity: .74;
+}
+.filters [aria-pressed='true'] {
+  color: white;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+#collapse {
+  border: 0;
+  background: none;
+  padding-right: 0;
+}
+#collapse svg {
+  width: 15px;
+}
 .gallery {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -534,6 +585,19 @@ dialog::backdrop {
 body:has(dialog[open]) {
   overflow: hidden;
 }
+@media (min-width: 721px) and (max-width: 1000px), (max-width: 420px) {
+  h3 {
+    font-size: 15px;
+  }
+  .content .toggle span {
+    display: none;
+  }
+}
+@media (min-width: 721px) and (max-width: 860px), (max-width: 370px) {
+  .material span {
+    display: none;
+  }
+}
 @media (max-width: 920px) {
   .gallery {
     gap: 10px;
@@ -571,6 +635,29 @@ body:has(dialog[open]) {
   }
 }
 @media (max-width: 720px) {
+  .filters {
+    max-width: 470px;
+    margin: 0 auto 14px;
+    font-size: 12px;
+  }
+  .filters [role='group'] {
+    width: 100%;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .filters button {
+    padding: 8px 7px;
+    flex: auto;
+  }
+  .filters span {
+    margin: 0;
+    font-size: 11px;
+  }
+  #collapse {
+    flex: none;
+    margin-left: auto;
+    padding: 4px 0;
+  }
   header {
     height: 60px;
   }
@@ -695,7 +782,7 @@ body:has(dialog[open]) {
     transition: none !important;
   }
 }
-.scene[data-scene='buddha'] canvas {
+.scene[data-scene='114'] canvas {
   top: 4%;
 }
 .content > video {

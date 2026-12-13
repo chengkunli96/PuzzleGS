@@ -63,21 +63,22 @@
             <svg><use href="#pause" /></svg><span>Pause</span>
           </button>
         </div>
-        <div class="gallery">
-          <article class="scene" data-scene="buddha" data-textures="chessboard red_brick ice" data-scan="DTU / 114" data-split="59">
-            <h3>Maitreya</h3>
-          </article>
-          <article class="scene" data-scene="man" data-textures="chessboard red_brick ice" data-scan="BlendedMVS / man">
-            <h3>Man</h3>
-          </article>
-          <article class="scene" data-scene="doves" data-textures="chessboard red_brick wood" data-scan="DTU / 106">
-            <h3>Doves</h3>
-          </article>
+        <div class="filters" hidden>
+          <div role="group" aria-label="Filter scenes by dataset">
+            <button data-filter="" aria-pressed="true">All <span>20</span></button>
+            <button data-filter="DTU" aria-pressed="false">DTU <span>10</span></button>
+            <button data-filter="Blender" aria-pressed="false">Blender <span>5</span></button>
+            <button data-filter="BlendedMVS" aria-pressed="false">BlendedMVS <span>5</span></button>
+          </div>
+          <button id="collapse" aria-controls="scenes">See less <svg><use href="#down" /></svg></button>
         </div>
+        <div id="scenes" class="gallery"></div>
         <p class="caption">
-          Original reconstruction on the left, edited atlas on the right. Select a texture to change the
-          pattern.
+          Drag the slider to compare the original on the left with the new texture on the right.
         </p>
+        <button id="more" class="pill" aria-expanded="false" aria-controls="scenes" hidden>
+          <span>See more</span><svg><use href="#down" /></svg>
+        </button>
         <noscript
           >Enable JavaScript for the interactive comparisons or
           <a href="media/comparisons.mp4">watch the comparison video</a>.</noscript
