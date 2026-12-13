@@ -133,7 +133,7 @@ for (const scene of document.querySelectorAll('.gallery .scene')) {
   const stage = $('.stage', scene),
     meta = $('.meta', scene);
   meta.prepend(title);
-  $('.scan', scene).textContent = 'DTU / ' + scene.dataset.scan;
+  $('.scan', scene).textContent = scene.dataset.scan;
   const canvas = $('canvas', scene),
     ctx = canvas.getContext('2d', { alpha: false });
   const wipe = $('.wipe', scene),

@@ -698,9 +698,6 @@ body:has(dialog[open]) {
 .scene[data-scene='buddha'] canvas {
   top: 4%;
 }
-.scene[data-scene='skull'] canvas {
-  top: -4%;
-}
 .content > video {
   aspect-ratio: 16/9;
 }
