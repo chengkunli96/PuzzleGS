@@ -269,3 +269,52 @@ function setExpanded(expanded) {
 }
 more.onclick = () => setExpanded(filters.hidden);
 $('#collapse').onclick = () => setExpanded(false);
+
+// Keep the displayed measurements as the single source for the five radar axes.
+function drawRadar() {
+  const svg = $('#uv-radar');
+  const grid = $('.radar-grid', svg);
+  const plots = $('.radar-plots', svg);
+  const rows = [...document.querySelectorAll('.uv-values tbody tr')];
+  const buttons = [...document.querySelectorAll('.uv-values button')];
+  function add(parent, tag, attributes) {
+    const el = document.createElementNS(svg.namespaceURI, tag);
+    for (const [key, value] of Object.entries(attributes)) el.setAttribute(key, value);
+    parent.append(el);
+    return el;
+  }
+  function point(axis, score) {
+    const angle = (2 * Math.PI * axis) / rows.length;
+    return [270 + 148 * score * Math.sin(angle), 185 - 148 * score * Math.cos(angle)];
+  }
+  for (let ring = 5; ring > 0; ring--) {
+    add(grid, 'polygon', { points: rows.map((_, i) => point(i, ring / 5)).join(' ') });
+  }
+  rows.forEach((_, i) => {
+    const [x2, y2] = point(i, 1);
+    add(grid, 'line', { x1: 270, y1: 185, x2, y2 });
+  });
+
+  buttons.forEach((button, col) => {
+    const group = add(plots, 'g', { class: button.className });
+    const points = rows.map((row, axis) => {
+      const value = parseFloat(row.cells[col + 1].textContent) / Number(row.dataset.limit);
+      return point(axis, row.hasAttribute('data-higher') ? value : 1 - value);
+    });
+    add(group, 'polygon', { points: points.join(' ') });
+    points.forEach(([cx, cy], axis) => {
+      const dot = add(group, 'circle', { cx, cy, r: 4.5 });
+      const cells = rows[axis].cells;
+      add(dot, 'title', {}).textContent =
+        button.textContent + ' · ' + cells[0].textContent + ' ' + cells[col + 1].textContent;
+    });
+    button.onclick = () => {
+      const hide = button.getAttribute('aria-pressed') === 'true';
+      button.setAttribute('aria-pressed', String(!hide));
+      group.style.display = hide ? 'none' : '';
+      const active = buttons.filter(b => b.getAttribute('aria-pressed') === 'true');
+      for (const b of buttons) b.disabled = active.length === 1 && b === active[0];
+    };
+  });
+}
+drawRadar();

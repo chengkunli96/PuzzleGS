@@ -54,7 +54,7 @@ button:hover {
   outline: 3px solid #9478ef;
   outline-offset: 4px;
 }
-svg:not(.mesh) {
+svg:not(.mesh, .radar-chart) {
   height: 18px;
   width: 18px;
   fill: none;
@@ -572,7 +572,7 @@ thead tr:last-child > *,
 tbody tr > * {
   border-top: 1px solid var(--line);
 }
-tbody tr:last-child {
+.benchmarks tbody tr:last-child {
   color: #5232ae;
   font-weight: 780;
   background: #efebff;
@@ -896,4 +896,167 @@ body:has(dialog[open]) {
 .material img[src$='chessboard.jpg'] {
   object-fit: none;
   object-position: center;
+}
+
+/* UV mapping comparison */
+.uv-comparison {
+  display: grid;
+  grid-template-columns: 48% 52%;
+  align-items: center;
+  margin-top: 32px;
+  padding: 26px 30px 26px 15px;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: white;
+}
+.radar-figure {
+  margin: 0;
+  text-align: center;
+}
+.radar-chart {
+  display: block;
+  width: 100%;
+  max-width: 540px;
+  margin: auto;
+}
+.radar-grid {
+  stroke: #dcdbe8;
+  fill: none;
+}
+.radar-grid polygon:nth-child(odd) {
+  fill: #f8f8fc;
+}
+.radar-grid polygon:nth-child(even) {
+  fill: white;
+}
+.radar-labels {
+  text-anchor: middle;
+  fill: #484758;
+  font-size: 15px;
+  font-weight: 700;
+}
+.texture-gs {
+  --series: #05767b;
+}
+.uvgs {
+  --series: #af540e;
+}
+.puzzle-gs {
+  --series: var(--accent);
+}
+.radar-plots polygon {
+  fill: var(--series);
+  fill-opacity: 0.08;
+  stroke: var(--series);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.texture-gs polygon {
+  stroke-dasharray: 9 5;
+}
+.uvgs polygon {
+  stroke-dasharray: 3 4;
+}
+.puzzle-gs polygon {
+  stroke-width: 3.5;
+  fill-opacity: 0.13;
+}
+.radar-plots circle {
+  stroke: white;
+  stroke-width: 1.5;
+  fill: var(--series);
+}
+.uv-values {
+  padding-left: 24px;
+}
+.uv-values th:first-child {
+  text-align: left;
+  white-space: normal;
+  padding-left: 0;
+}
+.uv-values th,
+.uv-values td {
+  padding-block: 14px;
+}
+.uv-values tr:not([data-higher]) td:last-child {
+  color: #5232ae;
+  font-weight: 800;
+}
+.uv-values tr[data-higher] td:first-of-type {
+  color: #05767b;
+  font-weight: 800;
+}
+.uv-values button {
+  display: inline-flex;
+  align-items: center;
+  padding-block: 6px;
+  font-weight: 800;
+  color: var(--series);
+}
+.uv-values button::before {
+  content: '';
+  background: currentColor;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 5px;
+}
+.uv-values button[aria-pressed='false'] {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.uv-values button:disabled {
+  cursor: default;
+}
+.uv-values details,
+.uv-hint,
+.radar-figure figcaption {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.uv-hint {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.uv-values summary {
+  color: var(--accent);
+  font-weight: 700;
+  cursor: pointer;
+  margin: 8px 0;
+}
+@media (max-width: 1040px) {
+  .uv-comparison {
+    grid-template-columns: 100%;
+    padding: 22px 4%;
+    gap: 15px;
+  }
+  .uv-values {
+    padding: 0;
+  }
+}
+@media (max-width: 600px) {
+  .uv-comparison {
+    padding: 18px 3%;
+  }
+  .radar-labels {
+    font-size: 18px;
+  }
+  .uv-values th,
+  .uv-values td {
+    padding: 11px 3px;
+    font-size: clamp(11px, 3.1vw, 14px);
+  }
+  .uv-values button {
+    flex-direction: column;
+    gap: 4px;
+    font-size: clamp(10px, 2.8vw, 13px);
+  }
+  .uv-values button::before {
+    margin: 0;
+  }
+  .uv-values th:first-child {
+    width: 34%;
+    overflow-wrap: anywhere;
+  }
 }

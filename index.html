@@ -296,6 +296,75 @@
             Table 1. Scene averages for DTU (10), BlendedMVS (5) and Blender (5). Arrows indicate the preferred direction.
           </p>
         </section>
+        <section id="uv-quality" aria-labelledby="uv-title">
+          <p class="eyebrow">UV mapping</p>
+          <h2 id="uv-title">UV distortion on DTU</h2>
+          <p class="summary">
+            We evaluate all three mappings on the same reference surfaces across 10 DTU scenes.
+            PuzzleGS has the lowest overlap and distortion, while Texture-GS occupies more of its atlas.
+          </p>
+          <div class="uv-comparison">
+            <figure class="radar-figure">
+              <svg id="uv-radar" class="radar-chart" viewBox="0 0 540 380" role="img" aria-labelledby="radar-title radar-desc">
+                <title id="radar-title">UV mapping quality on DTU</title>
+                <desc id="radar-desc">Farther from the center is better on each axis. The table lists the original values.</desc>
+                <g class="radar-grid"></g>
+                <g class="radar-plots"></g>
+                <g class="radar-labels">
+                  <text x="270" y="24">Overlap / occupied</text>
+                  <text x="477" y="130">Orientation<tspan x="477" dy="19">anomaly</tspan></text>
+                  <text x="381" y="340">Occupancy</text>
+                  <text x="155" y="340">Conformal<tspan x="155" dy="19">distortion</tspan></text>
+                  <text x="63" y="121">Normalized<tspan x="63" dy="19">area</tspan><tspan x="63" dy="19">distortion</tspan></text>
+                </g>
+              </svg>
+              <figcaption>Farther from the center is better on every axis.</figcaption>
+            </figure>
+            <div class="uv-values">
+              <table aria-label="Mean UV mapping metrics over ten DTU scenes">
+                <thead>
+                  <tr>
+                    <th scope="col">Metric</th>
+                    <th scope="col"><button class="texture-gs" aria-pressed="true" aria-controls="uv-radar">Texture-GS</button></th>
+                    <th scope="col"><button class="uvgs" aria-pressed="true" aria-controls="uv-radar">UVGS</button></th>
+                    <th scope="col"><button class="puzzle-gs" aria-pressed="true" aria-controls="uv-radar">PuzzleGS</button></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr data-limit="20">
+                    <th scope="row">Overlap / occupied ↓</th>
+                    <td>6.96%</td><td>15.98%</td><td>1.77%</td>
+                  </tr>
+                  <tr data-limit="20">
+                    <th scope="row">Orientation anomaly ↓</th>
+                    <td>8.31%</td><td>17.85%</td><td>2.19%</td>
+                  </tr>
+                  <tr data-limit="100" data-higher>
+                    <th scope="row">Occupancy ↑</th>
+                    <td>85.57%</td><td>53.21%</td><td>52.51%</td>
+                  </tr>
+                  <tr data-limit="1.2">
+                    <th scope="row">Conformal distortion ↓</th>
+                    <td>0.92</td><td>1.09</td><td>0.36</td>
+                  </tr>
+                  <tr data-limit="1.2">
+                    <th scope="row">Normalized area distortion ↓</th>
+                    <td>0.84</td><td>0.95</td><td>0.39</td>
+                  </tr>
+                </tbody>
+              </table>
+              <p class="uv-hint">Select a method name to hide or show its outline.</p>
+              <details>
+                <summary>How the axes are scaled</summary>
+                <p>
+                  Each axis is linear. From the center to the edge, overlap and orientation anomaly
+                  run from 20% to 0%, occupancy from 0% to 100%, and both distortion metrics from 1.2 to 0.
+                  Overlap counts texels covered more than once as a share of occupied texels.
+                </p>
+              </details>
+            </div>
+          </div>
+        </section>
       </div>
     </main>
     <footer class="wrap">
