@@ -546,7 +546,6 @@ th[scope='row'] {
   padding-left: 18px;
   text-align: left;
 }
-.property,
 th[scope='colgroup'] {
   text-align: center;
 }
@@ -565,7 +564,8 @@ th[scope='colgroup'] {
 th[scope='colgroup'],
 .dtu + .mvs,
 .mvs + .blender,
-.property + .dtu {
+.dtu:first-child,
+th[scope='row'] + .dtu {
   border-left: 1px solid var(--line);
 }
 thead tr:last-child > *,
@@ -580,11 +580,13 @@ tbody tr > * {
 #metric-note {
   text-wrap: balance;
 }
-.datasets,
-table small {
+.datasets {
   display: none;
 }
-@media (max-width: 1170px) {
+.benchmarks tr > .blender:last-child:not([colspan]) {
+  padding-right: 14px;
+}
+@media (max-width: 1040px) {
   .datasets {
     display: flex;
     gap: 6px;
@@ -625,7 +627,7 @@ table small {
   .benchmarks:has([value='blender']:not(:checked)) .blender {
     display: none;
   }
-  tr > :is(.dtu:has(+ .mvs), .mvs:has(+ .blender), .blender:last-child):not([colspan]) {
+  tr > :is(.dtu:has(+ .mvs), .mvs:has(+ .blender)):not([colspan]) {
     padding-right: 14px;
   }
 }
@@ -635,17 +637,8 @@ table small {
     padding: 10px 5px;
     text-align: center;
   }
-  .property,
   .ours {
     display: none;
-  }
-  table small {
-    display: block;
-    white-space: normal;
-    font-weight: 500;
-    font-size: 11px;
-    line-height: 1.35;
-    margin-top: 3px;
   }
   table th,
   table td {

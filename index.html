@@ -185,8 +185,7 @@
           <p class="eyebrow">Evaluation</p>
           <h2>Novel-view synthesis across three datasets</h2>
           <p class="summary">
-            We compare texture editability and distortion alongside reconstruction quality on held-out
-            views before editing. PuzzleGS uses one chart on DTU and four on BlendedMVS and Blender.
+            We measure reconstruction quality on held-out views before editing. PuzzleGS uses one chart on DTU and four on BlendedMVS and Blender.
           </p>
           <div class="benchmarks">
             <div class="datasets" role="group" aria-label="Choose a dataset">
@@ -195,16 +194,14 @@
               <label><input type="radio" name="dataset" value="blender" />Blender</label>
             </div>
             <div class="table">
-              <table aria-label="Texture editability, texture distortion and novel-view synthesis" aria-describedby="metric-note">
-                <colgroup span="3"></colgroup>
+              <table aria-label="Novel-view synthesis on DTU, BlendedMVS and Blender" aria-describedby="metric-note">
+                <colgroup span="1"></colgroup>
                 <colgroup span="3"></colgroup>
                 <colgroup span="4"></colgroup>
                 <colgroup span="4"></colgroup>
                 <thead>
                   <tr>
                     <th scope="col" rowspan="2">Method</th>
-                    <th scope="col" rowspan="2" class="property">Editable<br />atlas</th>
-                    <th scope="col" rowspan="2" class="property">Texture<br />distortion</th>
                     <th scope="colgroup" class="dtu" colspan="3">DTU</th>
                     <th scope="colgroup" class="mvs" colspan="4">BlendedMVS</th>
                     <th scope="colgroup" class="blender" colspan="4">Blender</th>
@@ -225,9 +222,7 @@
                 </thead>
                 <tbody>
                   <tr>
-                    <th scope="row">3DGS<small>No editable atlas</small></th>
-                    <td class="property">No</td>
-                    <td class="property">—</td>
+                    <th scope="row">3DGS</th>
                     <td class="dtu">30.30</td>
                     <td class="dtu">0.9113</td>
                     <td class="dtu">0.1434</td>
@@ -241,9 +236,7 @@
                     <td class="blender">0.00433</td>
                   </tr>
                   <tr>
-                    <th scope="row">2DGS<small>No editable atlas</small></th>
-                    <td class="property">No</td>
-                    <td class="property">—</td>
+                    <th scope="row">2DGS</th>
                     <td class="dtu">28.89</td>
                     <td class="dtu">0.8839</td>
                     <td class="dtu">0.1540</td>
@@ -257,9 +250,7 @@
                     <td class="blender">0.00567</td>
                   </tr>
                   <tr>
-                    <th scope="row">Texture-GS<small>Editable · high distortion</small></th>
-                    <td class="property">Yes</td>
-                    <td class="property">High</td>
+                    <th scope="row">Texture-GS</th>
                     <td class="dtu">29.51</td>
                     <td class="dtu">0.8992</td>
                     <td class="dtu">0.1443</td>
@@ -273,9 +264,7 @@
                     <td class="blender">0.00626</td>
                   </tr>
                   <tr>
-                    <th scope="row">PuzzleGS <span class="ours">(Ours)</span><small>Editable · low distortion</small></th>
-                    <td class="property">Yes</td>
-                    <td class="property">Low</td>
+                    <th scope="row">PuzzleGS <span class="ours">(Ours)</span></th>
                     <td class="dtu">30.08</td>
                     <td class="dtu">0.9099</td>
                     <td class="dtu">0.1196</td>
