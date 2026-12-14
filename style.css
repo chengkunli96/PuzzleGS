@@ -546,20 +546,78 @@ th[scope='row'] {
   padding-left: 18px;
   text-align: left;
 }
-th[scope='colgroup'] {
-  text-align: center;
-}
 thead {
   color: var(--muted);
   font-size: 13px;
 }
-thead th {
+thead tr:last-child > *,
+tbody tr > * {
+  border-top: 1px solid var(--line);
+}
+
+/* Reconstruction benchmarks */
+#evaluation .summary {
+  text-wrap: balance;
+}
+.benchmarks .table {
+  box-shadow: 0 6px 22px #31226106;
+}
+.benchmarks table {
+  table-layout: fixed;
+}
+.benchmarks colgroup:first-child {
+  width: 14%;
+}
+.benchmarks td,
+.benchmarks th[scope='colgroup'],
+.benchmarks thead tr:last-child th {
+  text-align: center;
+  padding-inline: 2px;
+}
+.benchmarks thead {
+  background: #f8f8fc;
+}
+.benchmarks thead th {
   padding-block: 12px;
 }
-th[scope='colgroup'] {
-  font-size: 15px;
+.benchmarks th[scope='colgroup'] {
+  padding-block: 20px;
   color: var(--ink);
-  background: var(--paper);
+  background: white;
+}
+.dataset-heading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  text-align: left;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+.dataset-heading span {
+  margin-left: 10px;
+}
+.dataset-heading small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 550;
+  letter-spacing: normal;
+}
+.dataset-heading img {
+  width: clamp(32px, 2.9vw, 38px);
+  aspect-ratio: 1;
+  object-fit: cover;
+  object-position: left;
+  border-radius: 8px;
+  background: black;
+}
+.benchmarks thead tr:last-child span,
+.metric-key b {
+  color: var(--accent);
+  font-weight: 750;
 }
 th[scope='colgroup'],
 .dtu + .mvs,
@@ -568,39 +626,78 @@ th[scope='colgroup'],
 th[scope='row'] + .dtu {
   border-left: 1px solid var(--line);
 }
-thead tr:last-child > *,
-tbody tr > * {
-  border-top: 1px solid var(--line);
+.benchmarks td {
+  font-family: 'Helvetica Neue', Arial, sans-serif;
+  color: #444454;
+  font-size: 15px;
+}
+.benchmarks tbody tr:hover {
+  background: #f8f8fc;
 }
 .benchmarks tbody tr:last-child {
+  background: #f1edff;
+}
+.benchmarks tbody tr:last-child th {
   color: #5232ae;
-  font-weight: 780;
-  background: #efebff;
+  box-shadow: inset 4px 0 var(--accent);
+  font-weight: 800;
+}
+.benchmarks tbody tr:last-child td {
+  color: #5232ae;
+  font-weight: 600;
+}
+.ours {
+  margin-left: 3px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: #e4dcff;
+  font-size: 11px;
+  vertical-align: 1px;
+}
+.benchmarks strong,
+.best-key {
+  color: #096b59;
+  font-weight: 700;
+  background: #def6ee;
+  border-radius: 5px;
+  padding: 4px 6px;
+}
+#metric-note,
+.metric-key {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
 }
 #metric-note {
-  text-wrap: balance;
+  justify-content: space-between;
+  margin: 16px 4px 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 550;
 }
 .datasets {
   display: none;
 }
-.benchmarks tr > .blender:last-child:not([colspan]) {
-  padding-right: 14px;
-}
 @media (max-width: 1040px) {
   .datasets {
     display: flex;
-    gap: 6px;
-    margin: 24px 0 12px;
+    gap: 4px;
+    margin: 24px auto 14px;
+    padding: 4px;
+    border-radius: 14px;
+    background: #ecebf3;
   }
   .datasets label {
     position: relative;
-    padding: 9px 16px;
-    border: 1px solid var(--line);
-    border-radius: 24px;
-    background: white;
-    font-size: 13px;
+    flex: 1;
+    text-align: center;
+    padding: 10px 3px;
+    border-radius: 10px;
+    font-size: clamp(11px, 3vw, 13px);
     font-weight: 700;
     cursor: pointer;
+    color: var(--muted);
   }
   .datasets input {
     position: absolute;
@@ -611,9 +708,9 @@ tbody tr > * {
     opacity: 0;
   }
   .datasets label:has(:checked) {
-    color: white;
-    background: var(--accent);
-    border-color: var(--accent);
+    color: #5232ae;
+    background: white;
+    box-shadow: 0 1px 5px #30265219;
   }
   .datasets label:has(:focus-visible) {
     outline: 2px solid var(--accent);
@@ -627,31 +724,47 @@ tbody tr > * {
   .benchmarks:has([value='blender']:not(:checked)) .blender {
     display: none;
   }
-  tr > :is(.dtu:has(+ .mvs), .mvs:has(+ .blender)):not([colspan]) {
-    padding-right: 14px;
+  .benchmarks table {
+    table-layout: auto;
+  }
+  .benchmarks colgroup:first-child {
+    width: 25%;
   }
 }
 @media (max-width: 760px) {
-  .datasets label {
-    flex: 1;
-    padding: 10px 5px;
-    text-align: center;
-  }
   .ours {
     display: none;
   }
-  table th,
-  table td {
-    padding: 12px 4px;
-    font-size: clamp(11px, 3vw, 14px);
+  .benchmarks th[scope='colgroup'] {
+    padding-block: 14px;
   }
-  th[rowspan]:first-child,
-  th[scope='row'] {
+  .benchmarks th[scope='row'],
+  .benchmarks th[rowspan] {
     padding-left: 10px;
-    width: 30%;
+    padding-right: 2px;
   }
-  table tr > :is(.dtu, .mvs, .blender):not([colspan]) {
-    border-left: none;
+  .benchmarks th,
+  .benchmarks td {
+    font-size: clamp(11px, 3.1vw, 14px);
+  }
+  .benchmarks strong {
+    padding: 4px 3px;
+  }
+  .dataset-heading {
+    font-size: 14px;
+  }
+  .dataset-heading img {
+    width: 29px;
+    border-radius: 6px;
+  }
+  #metric-note,
+  .metric-key {
+    justify-content: center;
+    gap: 10px;
+    font-size: clamp(10px, 2.9vw, 13px);
+  }
+  #metric-note {
+    flex-direction: column-reverse;
   }
 }
 footer {

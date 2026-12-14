@@ -185,7 +185,8 @@
           <p class="eyebrow">Evaluation</p>
           <h2>Novel-view synthesis across three datasets</h2>
           <p class="summary">
-            We measure reconstruction quality on held-out views before editing. PuzzleGS uses one chart on DTU and four on BlendedMVS and Blender.
+            We evaluate reconstruction quality on held-out views before editing.
+            PuzzleGS uses one chart on DTU and four on BlendedMVS and Blender.
           </p>
           <div class="benchmarks">
             <div class="datasets" role="group" aria-label="Choose a dataset">
@@ -202,45 +203,66 @@
                 <thead>
                   <tr>
                     <th scope="col" rowspan="2">Method</th>
-                    <th scope="colgroup" class="dtu" colspan="3">DTU</th>
-                    <th scope="colgroup" class="mvs" colspan="4">BlendedMVS</th>
-                    <th scope="colgroup" class="blender" colspan="4">Blender</th>
+                    <th scope="colgroup" class="dtu" colspan="3">
+                      <div class="dataset-heading">
+                        <img src="media/scenes/114.jpg" loading="lazy" alt="" />
+                        <img src="media/scenes/106.jpg" loading="lazy" alt="" />
+                        <img src="media/scenes/55.jpg" loading="lazy" alt="" />
+                        <span>DTU<small>10 scenes</small></span>
+                      </div>
+                    </th>
+                    <th scope="colgroup" class="mvs" colspan="4">
+                      <div class="dataset-heading">
+                        <img src="media/scenes/man.jpg" loading="lazy" alt="" />
+                        <img src="media/scenes/egg.jpg" loading="lazy" alt="" />
+                        <img src="media/scenes/bear.jpg" loading="lazy" alt="" />
+                        <span>BlendedMVS<small>5 scenes</small></span>
+                      </div>
+                    </th>
+                    <th scope="colgroup" class="blender" colspan="4">
+                      <div class="dataset-heading">
+                        <img src="media/scenes/chair.jpg" loading="lazy" alt="" />
+                        <img src="media/scenes/lego.jpg" loading="lazy" alt="" />
+                        <img src="media/scenes/hotdog.jpg" loading="lazy" alt="" />
+                        <span>Blender<small>5 scenes</small></span>
+                      </div>
+                    </th>
                   </tr>
                   <tr>
-                    <th scope="col" class="dtu">PSNR ↑</th>
-                    <th scope="col" class="dtu">SSIM ↑</th>
-                    <th scope="col" class="dtu">LPIPS ↓</th>
-                    <th scope="col" class="mvs">PSNR ↑</th>
-                    <th scope="col" class="mvs">SSIM ↑</th>
-                    <th scope="col" class="mvs">LPIPS ↓</th>
-                    <th scope="col" class="mvs">L1 ↓</th>
-                    <th scope="col" class="blender">PSNR ↑</th>
-                    <th scope="col" class="blender">SSIM ↑</th>
-                    <th scope="col" class="blender">LPIPS ↓</th>
-                    <th scope="col" class="blender">L1 ↓</th>
+                    <th scope="col" class="dtu">PSNR <span>↑</span></th>
+                    <th scope="col" class="dtu">SSIM <span>↑</span></th>
+                    <th scope="col" class="dtu">LPIPS <span>↓</span></th>
+                    <th scope="col" class="mvs">PSNR <span>↑</span></th>
+                    <th scope="col" class="mvs">SSIM <span>↑</span></th>
+                    <th scope="col" class="mvs">LPIPS <span>↓</span></th>
+                    <th scope="col" class="mvs">L1 <span>↓</span></th>
+                    <th scope="col" class="blender">PSNR <span>↑</span></th>
+                    <th scope="col" class="blender">SSIM <span>↑</span></th>
+                    <th scope="col" class="blender">LPIPS <span>↓</span></th>
+                    <th scope="col" class="blender">L1 <span>↓</span></th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr>
                     <th scope="row">3DGS</th>
-                    <td class="dtu">30.30</td>
-                    <td class="dtu">0.9113</td>
+                    <td class="dtu"><strong>30.30</strong></td>
+                    <td class="dtu"><strong>0.9113</strong></td>
                     <td class="dtu">0.1434</td>
                     <td class="mvs">23.486</td>
-                    <td class="mvs">0.8811</td>
-                    <td class="mvs">0.1313</td>
-                    <td class="mvs">0.02997</td>
-                    <td class="blender">35.348</td>
-                    <td class="blender">0.9852</td>
-                    <td class="blender">0.0112</td>
-                    <td class="blender">0.00433</td>
+                    <td class="mvs"><strong>0.8811</strong></td>
+                    <td class="mvs"><strong>0.1313</strong></td>
+                    <td class="mvs"><strong>0.02997</strong></td>
+                    <td class="blender"><strong>35.348</strong></td>
+                    <td class="blender"><strong>0.9852</strong></td>
+                    <td class="blender"><strong>0.0112</strong></td>
+                    <td class="blender"><strong>0.00433</strong></td>
                   </tr>
                   <tr>
                     <th scope="row">2DGS</th>
                     <td class="dtu">28.89</td>
                     <td class="dtu">0.8839</td>
                     <td class="dtu">0.1540</td>
-                    <td class="mvs">23.665</td>
+                    <td class="mvs"><strong>23.665</strong></td>
                     <td class="mvs">0.8312</td>
                     <td class="mvs">0.2188</td>
                     <td class="mvs">0.03172</td>
@@ -264,10 +286,10 @@
                     <td class="blender">0.00626</td>
                   </tr>
                   <tr>
-                    <th scope="row">PuzzleGS <span class="ours">(Ours)</span></th>
+                    <th scope="row">PuzzleGS <span class="ours">Ours</span></th>
                     <td class="dtu">30.08</td>
                     <td class="dtu">0.9099</td>
-                    <td class="dtu">0.1196</td>
+                    <td class="dtu"><strong>0.1196</strong></td>
                     <td class="mvs">23.618</td>
                     <td class="mvs">0.8677</td>
                     <td class="mvs">0.1404</td>
@@ -280,10 +302,15 @@
                 </tbody>
               </table>
             </div>
+            <div id="metric-note">
+              <span>Each scene has equal weight.</span>
+              <span class="metric-key">
+                <span class="best-key">Best score</span>
+                <span><b>↑</b> Higher is better</span>
+                <span><b>↓</b> Lower is better</span>
+              </span>
+            </div>
           </div>
-          <p id="metric-note" class="caption">
-            Table 1. Scene averages for DTU (10), BlendedMVS (5) and Blender (5). Arrows indicate the preferred direction.
-          </p>
         </section>
         <section id="uv-quality" aria-labelledby="uv-title">
           <p class="eyebrow">UV mapping</p>
