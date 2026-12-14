@@ -1,4 +1,4 @@
-"""Dual-layer Gaussian surfels with an editable global atlas and local residual patches."""
+"""Dual-layer Gaussian surfels with an editable global atlas and independent detail surfels."""
 
 import torch
 import numpy as np
@@ -10,7 +10,6 @@ import cv2
 from .base import BaseModel
 from utils.graphics import BasicPointCloud
 from utils.general import get_expon_lr_func
-from utils.sh import C0
 from losses import l1_loss, ssim_loss
 
 from .modules.my_uv_net import UVNet, InvUVNet
@@ -25,7 +24,7 @@ def inverse_sigmoid(x):
 
 
 class PuzzleGaussian3D_V3(BaseModel):
-    """Layer 0 samples a global atlas. Layer 1 fits residuals with local RGB patches."""
+    """Layer 1 refines a frozen base with local RGB or the same atlas at its own UVs."""
 
     def setup_functions(self):
         self.scaling_activation = torch.exp
@@ -140,18 +139,16 @@ class PuzzleGaussian3D_V3(BaseModel):
         #   texture: learn one HxW alpha texture per surfel (full model)
         #   scalar:  learn one opacity scalar per surfel and broadcast it to HxW
         #   none:    fix every alpha sample to 1
-        configured_alpha_mode = cfg.get('alpha_mode', None)
-        if configured_alpha_mode is None:
-            configured_alpha_mode = 'texture' if cfg.get('use_alpha_texture', True) else 'none'
-        self.alpha_mode = str(configured_alpha_mode).lower()
+        self.alpha_mode = cfg.get('alpha_mode', 'texture')
         if self.alpha_mode not in ('texture', 'scalar', 'none'):
             raise ValueError(f"Unknown alpha_mode={self.alpha_mode!r}; expected texture, scalar, or none")
-        self.use_alpha_texture = self.alpha_mode == 'texture'
 
-        # Full model freezes Layer 0 at the transition. Ablations can keep both
-        # layers (and the global texture) trainable during Stage 1.
-        self.stage1_freeze_layer0 = bool(cfg.get('stage1_freeze_layer0', True))
-
+        if cfg.layer1_color not in ("local_rgb", "shared_atlas"):
+            raise ValueError("layer1_color must be local_rgb or shared_atlas")
+        self.shared_atlas = cfg.layer1_color == "shared_atlas"
+        self.replacement_sh_scale = 0.1 if self.shared_atlas else 1.0
+        if self.shared_atlas and not self.use_shading_texture:
+            raise ValueError("shared_atlas requires scalar shading")
 
         self.use_color_residual = cfg.get('use_color_residual', True)
         self.active_sh_degree = 0
@@ -218,100 +215,41 @@ class PuzzleGaussian3D_V3(BaseModel):
         
         self._transition_to_stage1()
 
-    def _transition_to_stage1(self):
-        """Seed residual surfels from the current geometry and atlas appearance."""
-        self.log.info("=" * 60)
-        self.log.info("Stage transition: Stage 0 → Stage 1")
-        self.log.info("=" * 60)
+    def _freeze_layer0(self):
+        """Keep base geometry, shading, view dependence and the atlas fixed."""
+        for parameter in (self._xyz, self._scaling, self._rotation, self._opacity,
+                          self._texture_alpha, self._texture_shading, self._global_texture_rgb,
+                          self._features_dc, self._features_rest):
+            parameter.requires_grad_(False)
 
+    @torch.no_grad()
+    def _initial_layer1_shading(self):
+        if self.shared_atlas:
+            return self._texture_shading.detach().clone()
+
+        # Bake the initial atlas color into each independent RGB patch.
+        grid = self._get_layer0_texture_uv().view(1, -1, 1, 2)
+        rgb = F.grid_sample(self._global_texture_rgb.sigmoid(), grid,
+                            align_corners=True, padding_mode="border")
+        rgb = rgb.permute(2, 1, 0, 3)
+        return torch.logit(self._texture_shading.sigmoid() * rgb, eps=1e-6)
+
+    def _transition_to_stage1(self):
+        """Initialize independent detail surfels at the frozen base positions."""
         N = self._xyz.shape[0]
         self._n_layer0 = N
-        self.log.info(f"Layer 0 (texture surfels): {N} surfels → FROZEN")
-
-
-        # Ablations may keep Layer 0 trainable after the transition.
-        if self.stage1_freeze_layer0:
-            self._xyz.requires_grad_(False)
-            self._scaling.requires_grad_(False)
-            self._rotation.requires_grad_(False)
-            self._opacity.requires_grad_(False)
-            self._texture_alpha.requires_grad_(False)
-            self._texture_shading.requires_grad_(False)
-            self._features_dc.requires_grad_(False)
-            self._features_rest.requires_grad_(False)
-            self._global_texture_rgb.requires_grad_(False)
-            self.log.info("Frozen: Layer 0 params + global texture")
-        else:
-            self._xyz.requires_grad_(True)
-            self._scaling.requires_grad_(True)
-            self._rotation.requires_grad_(True)
-            self._opacity.requires_grad_(True)
-            self._texture_alpha.requires_grad_(self.alpha_mode == 'texture')
-            self._texture_shading.requires_grad_(True)
-            self._features_dc.requires_grad_(self.use_color_residual)
-            self._features_rest.requires_grad_(self.use_color_residual)
-            self._global_texture_rgb.requires_grad_(True)
-            self.log.info("Ablation: Layer 0 params + global texture remain trainable")
-
-
-        self._xyz_nt = nn.Parameter(self._xyz.data.clone().requires_grad_(True))
-        self._scaling_nt = nn.Parameter(self._scaling.data.clone().requires_grad_(True))
-        self._rotation_nt = nn.Parameter(self._rotation.data.clone().requires_grad_(True))
-        self._opacity_nt = nn.Parameter(self._opacity.data.clone().requires_grad_(True))
-        self._texture_alpha_nt = nn.Parameter(self._texture_alpha.data.clone().requires_grad_(True))
-
-
-        with torch.no_grad():
-
-            current_shading = torch.sigmoid(self._texture_shading)  # (N, 1, H, W)
-
-
-            uvs = self._get_layer0_texture_uv()  # (N, 2), [-1, 1]
-
-
-            texture_rgb = torch.sigmoid(self._global_texture_rgb)  # (1, 3, H_tex, W_tex)
-
-
-            uv_grid = uvs.view(N, 1, 1, 2)  # (N, 1, 1, 2), [-1, 1]
-            tex_colors = F.grid_sample(
-                texture_rgb.expand(N, -1, -1, -1),  # (N, 3, H_tex, W_tex)
-                uv_grid,  # (N, 1, 1, 2)
-                mode='bilinear',
-                align_corners=True,
-                padding_mode='border',
-            )  # (N, 3, 1, 1)
-            tex_colors = tex_colors.expand(-1, -1, self.patch_size, self.patch_size)  # (N, 3, H, W)
-
-
-            init_color = current_shading * tex_colors  # (N, 3, H, W), [0, 1]
-
-
-            init_color = init_color.clamp(1e-6, 1 - 1e-6)
-            init_logit = torch.log(init_color / (1 - init_color))
-            
-        self._texture_shading_nt = nn.Parameter(init_logit.requires_grad_(True))
-        self.log.info(f"Layer 1 shading_texture initialized from shading × tex(uv), shape={init_logit.shape}")
-
-
-        if self.use_color_residual:
-
-            self._features_dc_nt = nn.Parameter(self._features_dc.data.clone().requires_grad_(True))
-            self._features_rest_nt = nn.Parameter(self._features_rest.data.clone().requires_grad_(True))
-        else:
-            self._features_dc_nt = nn.Parameter(
-                torch.zeros(N, 1, 3, device='cuda').requires_grad_(True)
-            )
-            num_sh_rest = (self.max_sh_degree + 1) ** 2 - 1
-            self._features_rest_nt = nn.Parameter(
-                torch.zeros(N, max(num_sh_rest, 0), 3, device='cuda').requires_grad_(True)
-            )
-
+        self._freeze_layer0()
+        self._xyz_nt = nn.Parameter(self._xyz.detach().clone())
+        self._scaling_nt = nn.Parameter(self._scaling.detach().clone())
+        self._rotation_nt = nn.Parameter(self._rotation.detach().clone())
+        self._opacity_nt = nn.Parameter(self._opacity.detach().clone())
+        self._texture_alpha_nt = nn.Parameter(self._texture_alpha.detach().clone())
+        self._texture_shading_nt = nn.Parameter(self._initial_layer1_shading())
+        self._features_dc_nt = nn.Parameter(self._features_dc.detach().clone(), requires_grad=self.use_color_residual)
+        self._features_rest_nt = nn.Parameter(self._features_rest.detach().clone(), requires_grad=self.use_color_residual)
 
         self._stage = 1
-        self.log.info(f"Layer 1 (non-texture surfels): {N} surfels → TRAINING")
-        self.log.info(f"Total surfels: {self.get_num_points} (Layer 0: {self._n_layer0}, Layer 1: {N})")
-
-
+        self.log.info("Froze Layer 0 and initialized %d Layer 1 surfels (%s)", N, self.cfg.layer1_color)
         self._setup_stage1_optimizer()
 
     def _setup_stage1_optimizer(self):
@@ -339,32 +277,7 @@ class PuzzleGaussian3D_V3(BaseModel):
                 {'params': [self._features_rest_nt], 'lr': optim_cfg.get('features_rest_lr', 0.0025 / 20.0), 'name': 'f_rest'},
             ])
 
-        if self.stage1_freeze_layer0:
-            l = layer1_groups
-        else:
-            layer0_groups = [
-                {'params': [self._xyz], 'lr': optim_cfg.get('position_lr', 0.00016) * self.spatial_lr_scale, 'name': 'xyz'},
-                {'params': [self._scaling], 'lr': optim_cfg.get('scaling_lr', 0.005), 'name': 'scaling'},
-                {'params': [self._rotation], 'lr': optim_cfg.get('rotation_lr', 0.001), 'name': 'rotation'},
-                {'params': [self._opacity], 'lr': optim_cfg.get('opacity_lr', 0.05), 'name': 'opacity'},
-                {'params': [self._texture_shading], 'lr': optim_cfg.get('texture_shading_lr', 0.01), 'name': 'texture_shading'},
-            ]
-            if self.alpha_mode == 'texture':
-                layer0_groups.append({
-                    'params': [self._texture_alpha],
-                    'lr': optim_cfg.get('texture_alpha_lr', 0.01),
-                    'name': 'texture_alpha',
-                })
-            if self.use_color_residual:
-                layer0_groups.extend([
-                    {'params': [self._features_dc], 'lr': optim_cfg.get('features_dc_lr', 0.0025), 'name': 'f_dc'},
-                    {'params': [self._features_rest], 'lr': optim_cfg.get('features_rest_lr', 0.0025 / 20.0), 'name': 'f_rest'},
-                ])
-            l = layer0_groups + layer1_groups
-
-        self.optimizer = torch.optim.Adam(l, lr=0.0, eps=1e-15)
-
-
+        self.optimizer = torch.optim.Adam(layer1_groups, lr=0.0, eps=1e-15)
         self.xyz_scheduler_args = get_expon_lr_func(
             lr_init=optim_cfg.get('position_lr', 0.00016) * self.spatial_lr_scale,
             lr_final=optim_cfg.get('position_lr_final', 0.0000016) * self.spatial_lr_scale,
@@ -372,15 +285,7 @@ class PuzzleGaussian3D_V3(BaseModel):
             max_steps=optim_cfg.get('position_lr_max_steps', 30000)
         )
 
-        if self.stage1_freeze_layer0:
-            self._freeze_texture()
-            setup_description = "Layer 1 params only"
-        else:
-            self._setup_texture_optimizer()
-            setup_description = "joint Layer 0 + Layer 1 params"
-
-        self.log.info(f"Stage 1 optimizer setup complete ({setup_description})")
-
+        self._freeze_texture()
 
     def initialize(self, pcd: BasicPointCloud, spatial_lr_scale: float):
         """Initialize geometry from the configured UV grid or geometry checkpoint."""
@@ -1029,29 +934,18 @@ class PuzzleGaussian3D_V3(BaseModel):
 
     @property
     def get_shading_texture(self):
-        """Expand Layer 0 grayscale shading and concatenate Layer 1 RGB patches."""
-        if not self.use_shading_texture:
-
-            N = self._xyz.shape[0]
-            ones_0 = torch.ones(N, 3, self.patch_size, self.patch_size, device=self._xyz.device)
-            if self._stage == 1 and self._xyz_nt.numel() > 0:
-                shading_tex_1 = torch.sigmoid(self._texture_shading_nt)  # (M, 3, H, W)
-                return torch.cat([ones_0, shading_tex_1], dim=0)
-            return ones_0
-
-        shading_tex_0 = torch.sigmoid(self._texture_shading)  # (N, 1, H, W)
-        shading_tex_0 = shading_tex_0.expand(-1, 3, -1, -1).contiguous()  # (N, 3, H, W)
-        
-        if self._stage == 1 and self._texture_shading_nt.numel() > 0:
-            shading_tex_1 = torch.sigmoid(self._texture_shading_nt)  # (M, 3, H, W)
-            return torch.cat([shading_tex_0, shading_tex_1], dim=0)
-        return shading_tex_0
+        """Broadcast scalar shading to the RGB channels expected by the rasterizer."""
+        base = self._texture_shading.sigmoid() if self.use_shading_texture else torch.ones_like(self._texture_shading)
+        if self._stage == 0:
+            return base.expand(-1, 3, -1, -1).contiguous()
+        detail = self._texture_shading_nt.sigmoid()
+        return torch.cat([base.expand(-1, 3, -1, -1), detail.expand(-1, 3, -1, -1)])
 
     def get_texture_surfel_range(self):
-        """Return the interval of surfels using the global atlas."""
-        if self._stage == 1 and self._n_layer0 > 0:
-            return (0, self._n_layer0)
-        return (0, -1)
+        """Only local RGB patches bypass atlas sampling."""
+        if self._stage == 1 and not self.shared_atlas:
+            return 0, self._n_layer0
+        return 0, -1
 
     @property
     def get_normals(self):
@@ -1086,15 +980,13 @@ class PuzzleGaussian3D_V3(BaseModel):
     @property
     def get_uvs(self):
         """Convert network coordinates to texture coordinates in [0, 1]."""
-        uvs = self._get_layer0_texture_uv()  # (N, 2), range [-1, 1]
-        uvs = (uvs + 1.0) * 0.5  # [-1, 1] → [0, 1]
-        uvs = uvs.clamp(0.0, 1.0)
-        
-        if self._stage == 1 and self._xyz_nt.numel() > 0:
-
-            uvs_nt = torch.zeros(self._xyz_nt.shape[0], 2, device=uvs.device)
-            uvs = torch.cat([uvs, uvs_nt], dim=0)
-        return uvs
+        uv = self._get_layer0_texture_uv()
+        if self._stage == 1 and self.shared_atlas:
+            uv = torch.cat([uv, self._compute_uv_from_xyz(self._xyz_nt)])
+        uv = ((uv + 1) * 0.5).clamp(0, 1)
+        if self._stage == 1 and not self.shared_atlas:
+            uv = F.pad(uv, (0, 0, 0, len(self._xyz_nt)))
+        return uv
 
     @property
     def get_gradient_uvs(self):
@@ -1110,12 +1002,12 @@ class PuzzleGaussian3D_V3(BaseModel):
         else:
             jac = self._compute_uv_jacobian(self._xyz)  # (N, 2, 3), detached
             jac = jac * 0.5
-        gradient_uvs = jac.reshape(-1, 6)  # (N, 6) row-major
-        
-        if self._stage == 1 and self._xyz_nt.numel() > 0:
-            grad_uvs_nt = torch.zeros(self._xyz_nt.shape[0], 6, device=gradient_uvs.device)
-            gradient_uvs = torch.cat([gradient_uvs, grad_uvs_nt], dim=0)
-        return gradient_uvs
+        if self._stage == 1:
+            if self.shared_atlas:
+                jac = torch.cat([jac, self._compute_uv_jacobian(self._xyz_nt) * 0.5])
+            else:
+                jac = F.pad(jac, (0, 0, 0, 0, 0, len(self._xyz_nt)))
+        return jac.reshape(-1, 6)
 
     @staticmethod
     @torch.no_grad()
@@ -1485,8 +1377,9 @@ class PuzzleGaussian3D_V3(BaseModel):
         self.optimizer.step()
         self.optimizer.zero_grad(set_to_none=True)
 
-        self.optimizer_tex.step()
-        self.optimizer_tex.zero_grad(set_to_none=True)
+        if self.optimizer_tex is not None:
+            self.optimizer_tex.step()
+            self.optimizer_tex.zero_grad(set_to_none=True)
 
 
         self._check_texture_freeze(cur_iter)
@@ -1515,13 +1408,9 @@ class PuzzleGaussian3D_V3(BaseModel):
         self.log.info(f"[Iter {cur_iter}] Global texture FROZEN (texture_freeze_iter={freeze_iter})")
 
     def _freeze_texture(self):
-        """Preserve the frozen optimizer group used in historical checkpoints."""
+        """Stop atlas updates after the texture fitting stage."""
         self._global_texture_rgb.requires_grad_(False)
-        self.optimizer_tex = torch.optim.Adam(
-            [{'params': [torch.zeros(1, device='cuda', requires_grad=True)], 'lr': 0.0, 'name': 'dummy'}],
-            lr=0.0, eps=1e-15
-        )
-
+        self.optimizer_tex = None
 
     def visual_step(self, cur_iter, total_iter, viewpoint, render):
         render_pkg = render(
@@ -1553,8 +1442,9 @@ class PuzzleGaussian3D_V3(BaseModel):
                 color2=(1.0, 0.0, 0.0)
             )
             
-            edited_result = self.render_with_edited_texture(viewpoint, render, edited_texture)
-            edited_render = edited_result['image']
+            edited_render = render(viewpoint_camera=viewpoint, gaussians=self,
+                                   edited_texture=edited_texture.squeeze(0),
+                                   sh_scale=self.replacement_sh_scale)["render"]
 
             edited_texture_vis = edited_texture.squeeze(0).clamp(0.0, 1.0)  # (3, H, W)
 
@@ -1592,7 +1482,7 @@ class PuzzleGaussian3D_V3(BaseModel):
                 render_cfg = render.keywords.get('cfg', None)
                 bg_color = render.keywords.get('bg_color', None)
                 if render_cfg is not None and bg_color is not None:
-                    # Layer 1 (non-texture surfels) only
+                    # Layer 1 only
                     layer1_render = puzzle_gs_v3_render_layer(
                         viewpoint_camera=viewpoint,
                         gaussians=self,
@@ -1626,15 +1516,6 @@ class PuzzleGaussian3D_V3(BaseModel):
         texture_rgb = self._global_texture_rgb.squeeze(0)  # (3, H, W)
         return torch.sigmoid(texture_rgb).detach()
 
-    def set_texture_map(self, new_texture):
-        """Install an edited atlas in the internal parameterization."""
-        if new_texture.dim() == 4:
-            new_texture = new_texture.squeeze(0)
-
-        new_texture = new_texture.clamp(1e-6, 1 - 1e-6).to(self._global_texture_rgb.device)
-        self._global_texture_rgb.data[0] = torch.log(new_texture / (1 - new_texture))
-
-
     def generate_chessboard_texture(self, num_cells=24, color1=(1.0, 1.0, 1.0), color2=(1.0, 0.0, 0.0)):
         """Generate a checkerboard for inspecting UV distortion."""
         H, W = self.global_texture_size, self.global_texture_size
@@ -1661,24 +1542,6 @@ class PuzzleGaussian3D_V3(BaseModel):
         texture = texture.permute(2, 0, 1).unsqueeze(0)  # [1, 3, H, W]
         
         return texture
-
-    def render_with_edited_texture(self, viewpoint, render, edited_texture=None):
-        """Render a temporary atlas edit and restore the original texture."""
-        original = self._global_texture_rgb.detach().clone() if edited_texture is not None else None
-        try:
-            if edited_texture is not None:
-                self.set_texture_map(edited_texture)
-            render_pkg = render(viewpoint_camera=viewpoint, gaussians=self)
-        finally:
-            if original is not None:
-                self._global_texture_rgb.detach().copy_(original)
-
-        return {
-            'image': render_pkg['render'],
-            'depth': render_pkg['depth'],
-            'alpha': render_pkg['alpha'],
-        }
-
 
     def state_dict(self):
         state = {
@@ -1739,77 +1602,15 @@ class PuzzleGaussian3D_V3(BaseModel):
         return state
 
     def load_state_dict(self, state_dict, optim_cfg=None):
-        # Old checkpoints rely on the trainer supplying the matching scene extent.
-        self.spatial_lr_scale = float(state_dict.get('spatial_lr_scale', self.spatial_lr_scale))
-        if optim_cfg is not None and self.spatial_lr_scale <= 0:
-            raise ValueError("Training resume requires a positive scene extent")
-        (
-            self._xyz,
-            self._scaling,
-            self._rotation,
-            self._opacity,
-            self._texture_alpha,
-            global_texture,
-        ) = state_dict['params']
-
-        self._xyz = nn.Parameter(self._xyz)
-        self._scaling = nn.Parameter(self._scaling)
-        self._rotation = nn.Parameter(self._rotation)
-        self._opacity = nn.Parameter(self._opacity)
-        self._texture_alpha = nn.Parameter(self._texture_alpha)
-
-        is_logit = state_dict.get('parameterization') == 'logit' or 'atlas_layout' in state_dict
-        if global_texture.shape[1] == 3:
-
-
-            if not is_logit and global_texture.min() >= 0 and global_texture.max() <= 1:
-
-                self.log.info("load_state_dict: Converting legacy RGB values to logits")
-                global_texture = global_texture.clamp(1e-6, 1 - 1e-6)
-                global_texture = torch.log(global_texture / (1 - global_texture))
-            self._global_texture_rgb = nn.Parameter(global_texture)
-        else:
-            sh0_rgb = global_texture[0, :3]
-            rgb = sh0_rgb * C0 + 0.5
-            rgb = rgb.clamp(1e-6, 1 - 1e-6)
-
-            logit_rgb = torch.log(rgb / (1 - rgb))
-            self._global_texture_rgb = nn.Parameter(logit_rgb.unsqueeze(0))
-
-
-        if 'texture_shading' in state_dict:
-            loaded_shading = state_dict['texture_shading']
-            if loaded_shading.dim() == 3:
-                # Legacy format (N, H, W) -> (N, 1, H, W)
-                loaded_shading = loaded_shading.unsqueeze(1)
-            elif loaded_shading.shape[1] == 3:
-
-                loaded_shading = loaded_shading.mean(dim=1, keepdim=True)
-
-
-            if not is_logit and loaded_shading.min() >= 0 and loaded_shading.max() <= 1:
-                self.log.info("load_state_dict: Converting legacy shading values to logits")
-                loaded_shading = loaded_shading.clamp(1e-6, 1 - 1e-6)
-                loaded_shading = torch.log(loaded_shading / (1 - loaded_shading))
-            self._texture_shading = nn.Parameter(loaded_shading)
-        else:
-            num_points = self._xyz.shape[0]
-            self._texture_shading = nn.Parameter(
-                torch.zeros(num_points, 1, self.patch_size, self.patch_size, device='cuda')
-            )
-
-        # SH
-        if 'sh_params' in state_dict:
-            self._features_dc, self._features_rest = state_dict['sh_params']
-            self._features_dc = nn.Parameter(self._features_dc)
-            self._features_rest = nn.Parameter(self._features_rest)
-        else:
-            num_points = self._xyz.shape[0]
-            self._features_dc = nn.Parameter(torch.zeros(num_points, 1, 3, device='cuda'))
-            self._features_rest = nn.Parameter(torch.zeros(num_points, 0, 3, device='cuda'))
-
-        if 'sh_degree' in state_dict:
-            self.active_sh_degree, self.max_sh_degree = state_dict['sh_degree']
+        if optim_cfg is not None:
+            self.spatial_lr_scale = float(state_dict['spatial_lr_scale'])
+            if self.spatial_lr_scale <= 0:
+                raise ValueError("Training resume requires a positive scene extent")
+        (self._xyz, self._scaling, self._rotation, self._opacity,
+         self._texture_alpha, self._global_texture_rgb) = map(nn.Parameter, state_dict['params'])
+        self._texture_shading = nn.Parameter(state_dict['texture_shading'])
+        self._features_dc, self._features_rest = map(nn.Parameter, state_dict['sh_params'])
+        self.active_sh_degree, self.max_sh_degree = state_dict['sh_degree']
 
         # Networks
         uv_net_state, inv_uv_net_state, geo_emb_state = state_dict['net_state']
@@ -1825,15 +1626,9 @@ class PuzzleGaussian3D_V3(BaseModel):
                 )
             self.grid_deforming.load_state_dict(grid_state)
 
-        normalization_state = state_dict.get('uv_normalization')
-        if normalization_state is not None:
-            center, radius = normalization_state
-            self._uv_normalization_center.copy_(center.to(self._uv_normalization_center))
-            self._uv_normalization_radius.copy_(radius.to(self._uv_normalization_radius))
-        elif self.normalize_uv_for_texture:
-            # Compatibility for an early FAM PuzzleGS checkpoint that did not
-            # persist normalization parameters.
-            self._initialize_uv_normalization()
+        center, radius = state_dict['uv_normalization']
+        self._uv_normalization_center.copy_(center)
+        self._uv_normalization_radius.copy_(radius)
 
         if self.use_uv_anchor:
             if 'uv_anchor' not in state_dict or 'uv_anchor_gradient' not in state_dict:
@@ -1852,90 +1647,27 @@ class PuzzleGaussian3D_V3(BaseModel):
                     f"{self._uv_anchor.shape[0]} vs {self._xyz.shape[0]}"
                 )
 
-        # Freeze networks
-        for param in self.uv_net.parameters():
-            param.requires_grad = False
-        for param in self.geo_emb.parameters():
-            param.requires_grad = False
-        if self.inv_uv_net is not None:
-            for param in self.inv_uv_net.parameters():
-                param.requires_grad = False
-        if self.grid_deforming is not None:
-            for param in self.grid_deforming.parameters():
-                param.requires_grad = False
+        for module in (self.uv_net, self.geo_emb, self.inv_uv_net, self.grid_deforming):
+            if module is not None:
+                module.eval().requires_grad_(False)
 
-        self._stage = state_dict.get('stage', 0)
-        self._n_layer0 = state_dict.get('n_layer0', 0)
-
-        if self._stage == 1 and 'layer1_params' in state_dict:
-            (
-                self._xyz_nt,
-                self._scaling_nt,
-                self._rotation_nt,
-                self._opacity_nt,
-                self._texture_alpha_nt,
-            ) = state_dict['layer1_params']
-            self._xyz_nt = nn.Parameter(self._xyz_nt)
-            self._scaling_nt = nn.Parameter(self._scaling_nt)
-            self._rotation_nt = nn.Parameter(self._rotation_nt)
-            self._opacity_nt = nn.Parameter(self._opacity_nt)
-            self._texture_alpha_nt = nn.Parameter(self._texture_alpha_nt)
-
-            if 'layer1_shading' in state_dict:
-                self._texture_shading_nt = nn.Parameter(state_dict['layer1_shading'])
-            else:
-                M = self._xyz_nt.shape[0]
-                self._texture_shading_nt = nn.Parameter(
-                    torch.zeros(M, 3, self.patch_size, self.patch_size, device='cuda')
-                )
-
-            if 'layer1_sh' in state_dict:
-                self._features_dc_nt, self._features_rest_nt = state_dict['layer1_sh']
-                self._features_dc_nt = nn.Parameter(self._features_dc_nt)
-                self._features_rest_nt = nn.Parameter(self._features_rest_nt)
-            else:
-                M = self._xyz_nt.shape[0]
-                self._features_dc_nt = nn.Parameter(torch.zeros(M, 1, 3, device='cuda'))
-                num_sh_rest = (self.max_sh_degree + 1) ** 2 - 1
-                self._features_rest_nt = nn.Parameter(torch.zeros(M, max(num_sh_rest, 0), 3, device='cuda'))
-
-            if self.stage1_freeze_layer0:
-                self._xyz.requires_grad_(False)
-                self._scaling.requires_grad_(False)
-                self._rotation.requires_grad_(False)
-                self._opacity.requires_grad_(False)
-                self._texture_alpha.requires_grad_(False)
-                self._texture_shading.requires_grad_(False)
-                self._features_dc.requires_grad_(False)
-                self._features_rest.requires_grad_(False)
-                self._global_texture_rgb.requires_grad_(False)
-            else:
-                self._xyz.requires_grad_(True)
-                self._scaling.requires_grad_(True)
-                self._rotation.requires_grad_(True)
-                self._opacity.requires_grad_(True)
-                self._texture_alpha.requires_grad_(self.alpha_mode == 'texture')
-                self._texture_shading.requires_grad_(True)
-                self._features_dc.requires_grad_(self.use_color_residual)
-                self._features_rest.requires_grad_(self.use_color_residual)
-                self._global_texture_rgb.requires_grad_(True)
-
-
-            self.log.info(f"Loaded stage 1 checkpoint: Layer 0={self._n_layer0}, Layer 1={self._xyz_nt.shape[0]}")
+        self._stage = state_dict['stage']
+        self._n_layer0 = state_dict['n_layer0']
+        if self._stage == 1:
+            self._freeze_layer0()
+            (self._xyz_nt, self._scaling_nt, self._rotation_nt, self._opacity_nt,
+             self._texture_alpha_nt) = map(nn.Parameter, state_dict['layer1_params'])
+            self._texture_shading_nt = nn.Parameter(state_dict['layer1_shading'])
+            self._features_dc_nt, self._features_rest_nt = map(nn.Parameter, state_dict['layer1_sh'])
 
         # Adam moments must be attached to the final restored parameter objects.
         if optim_cfg is not None:
             self.setup_optim(optim_cfg)
-            if self._stage == 0:
-                freeze_iter = self.cfg.get('texture_freeze_iter', -1)
-                iteration = int(state_dict.get('training_iteration', 0))
-                frozen = isinstance(freeze_iter, int) and 0 < freeze_iter <= iteration
-                if not state_dict.get('texture_trainable', not frozen):
-                    self._freeze_texture()
-            for name in ('optimizer', 'optimizer_tex'):
-                if state_dict.get(name) is None:
-                    raise KeyError(f"Training resume missing {name}")
-                getattr(self, name).load_state_dict(state_dict[name])
+            self.optimizer.load_state_dict(state_dict['optimizer'])
+            if state_dict['texture_trainable']:
+                self.optimizer_tex.load_state_dict(state_dict['optimizer_tex'])
+            else:
+                self._freeze_texture()
 
     def save_point_cloud(self, path):
         xyz = self.get_xyz.detach().cpu().numpy()
@@ -2118,7 +1850,7 @@ class PuzzleGaussian3D_V3(BaseModel):
             new_texture_shading, new_features_dc, new_features_rest
         )
 
-        self.log.info(f"Added {num_to_add} non-texture patches, Layer 1 total: {self._xyz_nt.shape[0]}")
+        self.log.info(f"Added {num_to_add} detail patches, Layer 1 total: {self._xyz_nt.shape[0]}")
         return num_to_add
 
     def prune_patches(self, prune_mask):
@@ -2139,7 +1871,7 @@ class PuzzleGaussian3D_V3(BaseModel):
             self._features_dc_nt = nn.Parameter(self._features_dc_nt.data[keep_mask])
             self._features_rest_nt = nn.Parameter(self._features_rest_nt.data[keep_mask])
             self._setup_stage1_optimizer()
-            self.log.info(f"Pruned {num_pruned} non-texture patches, Layer 1 remaining: {self._xyz_nt.shape[0]}")
+            self.log.info(f"Pruned {num_pruned} detail patches, Layer 1 remaining: {self._xyz_nt.shape[0]}")
         else:
 
             self._xyz = nn.Parameter(self._xyz.data[keep_mask])
@@ -2208,7 +1940,7 @@ class PuzzleGaussian3D_V3(BaseModel):
 
         if new_texture_shading is None:
 
-            new_texture_shading = torch.zeros(num_new, 3, self.patch_size, self.patch_size, device='cuda')
+            new_texture_shading = self._texture_shading_nt.new_zeros((num_new, *self._texture_shading_nt.shape[1:]))
         self._texture_shading_nt = nn.Parameter(torch.cat([self._texture_shading_nt.data, new_texture_shading], dim=0))
 
         if new_features_dc is None:

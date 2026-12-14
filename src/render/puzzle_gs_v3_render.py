@@ -271,6 +271,8 @@ def puzzle_gs_v3_render_all(
     render_geometry=True,
     backface_culling=None,
     residual_mode='semantic',
+    edited_texture=None,
+    sh_scale=1.0,
 ):
     """Render the full model and optional appearance decompositions."""
 
@@ -287,7 +289,8 @@ def puzzle_gs_v3_render_all(
     gradient_uvs = gaussians.get_gradient_uvs  # (N, 6)
 
 
-    texture = gaussians.get_texture  # (TR, TR, 3)
+    texture = (gaussians.get_texture if edited_texture is None
+               else edited_texture.permute(1, 2, 0).contiguous())
     
     # Per-surfel shading texture
     shading_texture = gaussians.get_shading_texture  # (N, 3, H, W)
@@ -309,8 +312,9 @@ def puzzle_gs_v3_render_all(
     )
     rasterizer = _rasterizer(gaussians, raster_settings)
     
-    # SH features
-    shs = gaussians.get_features  # (N, (max_sh+1)^2, 3)
+    shs = gaussians.get_features
+    if sh_scale != 1.0:
+        shs = shs * sh_scale
     zero_colors = torch.zeros(xyz.shape[0], 3, device='cuda')
 
 
@@ -350,7 +354,7 @@ def puzzle_gs_v3_render_all(
 
 
     # - shading_vis:  Layer 0 only, white texture, scalar shading, no SH
-    # - residual:     complete Layer 1 + Layer 0 SH (black global texture)
+    # - residual:     appearance independent of the global atlas
     rendered_rgb_only = None
     rendered_rgb_shaded = None
     rendered_shading_vis = None
@@ -450,13 +454,7 @@ def puzzle_gs_v3_render_all(
             residual = rendered_image - rendered_rgb_shaded_result
             residual_vis = torch.clamp(residual * 0.5 + 0.5, 0.0, 1.0)
         elif render_shading_vis:
-            # 4d. Residual visualization under the two-layer definition:
-            #     - Layer 0 texture term is removed by using a black global texture,
-            #       leaving only its SH term.
-            #     - Layer 1 ignores the global texture by design, so its complete RGB
-            #       appearance (including its SH term) remains.
-            # This extra rasterization is visualization-only; training calls that
-            # request rgb_shaded but not shading_vis keep their original cost.
+            # A black atlas leaves SH and any independent RGB patches.
             black_texture = torch.zeros_like(texture)
             if gaussians.use_color_residual:
                 residual, _, _ = rasterizer(
@@ -563,7 +561,7 @@ def puzzle_gs_v3_render_layer(
             shading_texture = all_shading_texture[N0:]
             shs = all_shs[N0:] if all_shs is not None else None
 
-            start_idx, end_idx = 0, 0
+            start_idx, end_idx = 0, -1 if gaussians.shared_atlas else 0
         elif layer == 'tex':
             # Layer 0 only: indices [:N0]
             xyz = all_xyz[:N0]

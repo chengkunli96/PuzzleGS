@@ -189,14 +189,10 @@ def train(cfg, log, tb_writer):
             cfg.resume_from, map_location="cuda", weights_only=not multichart
         )
         if cfg.model_cfg.type in ("PuzzleGaussian3D_V3", "PuzzleGaussian3D_MultiChart"):
-            gaussians.spatial_lr_scale = float(scene.cameras_extent)
-            state_dict.setdefault("training_iteration", start_iteration)
-        if multichart:
             from models.inference import check_keys
             check_keys(state_dict, gaussians, start_iteration)
-            sampling = state_dict.get("trainer_state")
-            if not sampling:
-                log.warning("Legacy checkpoint has no camera or RNG state. Restarting sampling.")
+        if multichart:
+            sampling = state_dict["trainer_state"]
         gaussians.load_state_dict(state_dict, cfg.optim_cfg)
         # Optional loss-specific fine-tuning should not be forced to inherit
         # an exhausted scheduler from a converged checkpoint.  The default is

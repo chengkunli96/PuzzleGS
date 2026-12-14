@@ -4,16 +4,16 @@ from collections.abc import Mapping
 
 
 def check_keys(state, model, iteration):
-    """Reject missing render parameters before the trainer's compatibility defaults run."""
+    """Reject missing render parameters before loading a checkpoint."""
     if not isinstance(state, Mapping):
         raise ValueError("Expected a dictionary of V3 parameters")
     required = {
         "params", "texture_shading", "sh_params", "sh_degree", "net_state",
         "grid_deforming", "uv_normalization", "uv_anchor", "uv_anchor_gradient",
-        "stage", "n_layer0",
+        "stage", "n_layer0", "parameterization",
     }
     optional = {"optimizer", "optimizer_tex", "spatial_lr_scale", "texture_trainable",
-                "trainer_state", "training_iteration", "parameterization"}
+                "trainer_state", "training_iteration"}
     if state.get("stage") == 1:
         required.update({"layer1_params", "layer1_shading", "layer1_sh"})
     if getattr(model, "multichart", False):
@@ -34,7 +34,7 @@ def check_keys(state, model, iteration):
     patch = model.patch_size
     for layer, params, shading, channels in (
         (0, "params", "texture_shading", 1),
-        (1, "layer1_params", "layer1_shading", 3),
+        (1, "layer1_params", "layer1_shading", 1 if model.shared_atlas else 3),
     ):
         if params not in required:
             continue
@@ -45,7 +45,7 @@ def check_keys(state, model, iteration):
         if layer == 0 and state["stage"] == 1 and state["n_layer0"] != count:
             raise ValueError("Inconsistent Layer-0 surfel count")
         if tuple(getattr(state[shading], "shape", ())) != (count, channels, patch, patch):
-            raise ValueError(f"Inconsistent Layer-{layer} shading dimensions")
+            raise ValueError(f"Layer {layer} expects {channels} shading channel(s) at {patch}×{patch}. Check layer1_color.")
     size = model.global_texture_size
     if tuple(getattr(state["params"][-1], "shape", ())) != (1, 3, size, size):
         raise ValueError("Texture dimensions disagree with model configuration")
@@ -54,7 +54,7 @@ def check_keys(state, model, iteration):
         if not isinstance(layout, Mapping) or any(layout.get(k) != v for k, v in
                dict(charts=4, rows=2, columns=2, resolution=size).items()):
             raise ValueError(f"Unsupported atlas layout {layout}")
-    if state.get("parameterization", "logit") != "logit":
+    if state["parameterization"] != "logit":
         raise ValueError("Unsupported V3 texture parameterization")
     for name, module, weights in zip(
         ("uv_net", "inv_uv_net", "geo_emb", "grid_deforming"),
@@ -86,9 +86,6 @@ def load_model(cfg, checkpoint, output):
         raise ValueError("Expected a (state, iteration) V3 checkpoint")
     state, iteration = payload
     check_keys(state, model, iteration)
-    # Four-chart pilots predate the explicit marker but always stored logits.
-    if "atlas_layout" in state:
-        state.setdefault("parameterization", "logit")
     model.load_state_dict(state, optim_cfg=None)
     model.eval()
     return model, int(iteration)

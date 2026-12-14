@@ -124,7 +124,8 @@ def main(argv=None):
         variants = {"original": None, **textures}
         for index, view in test_views(data, args.output, args.views):
             for label, texture in variants.items():
-                rgb = model.render_with_edited_texture(view, render, texture)["image"]
+                scale = model.replacement_sh_scale if texture is not None and not args.paint else 1.0
+                rgb = render(view, model, edited_texture=texture, sh_scale=scale)["render"]
                 if not torch.isfinite(rgb).all():
                     raise ValueError(f"Non-finite {label} image at view {index}")
                 save_image(rgb, args.output / f"{label}-{index:03d}.png")

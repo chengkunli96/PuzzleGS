@@ -144,6 +144,8 @@ def arguments():
     parser.add_argument("--run", "--output", dest="output", type=Path, required=True,
                         help="New run directory for all/geometry, existing run for subsequent stages")
     parser.add_argument("--charts", type=int, choices=[1, 4], help="UV chart count (default 1)")
+    parser.add_argument("--layer1-color", choices=("local_rgb", "shared_atlas"),
+                        help="Color source for the second layer (default local_rgb)")
     parser.add_argument("--data-root", type=Path, help="Prepared DTU or Blender scene for all/geometry")
     parser.add_argument("--smoke-test", action="store_true", default=None, help="Use a short schedule")
     parser.add_argument("--preset", choices=["dtu_scan55", "dtu_scan114"], help="Base preset (default dtu_scan55)")
@@ -161,13 +163,13 @@ def arguments():
         if not summary.is_file():
             parser.error("Run --stage geometry first")
         saved = json.loads(summary.read_text())
-        if not {"data_root", "charts", "full", "preset", "memory_gib"} <= saved.keys():
+        if not {"data_root", "charts", "full", "preset", "memory_gib", "layer1_color"} <= saved.keys():
             parser.error("Expected a run created by the stage-by-stage pipeline")
         if args.data_root and str(args.data_root.resolve()) != saved["data_root"]:
             parser.error("--data-root differs from the original run")
         args.data_root = Path(saved["data_root"])
         for name, value in (("charts", saved["charts"]), ("preset", saved["preset"]),
-                            ("smoke_test", not saved["full"])):
+                            ("layer1_color", saved["layer1_color"]), ("smoke_test", not saved["full"])):
             if getattr(args, name) not in (None, value):
                 parser.error(f"--{name.replace('_', '-')} differs from the original run")
             setattr(args, name, value)
@@ -223,6 +225,10 @@ def execute(args):
                 or set(report["stages"]) != set(expected)):
             raise SystemExit(f"Cannot run {args.stage}. Next stage: {report.get('next_stage', 'none')}")
     configs = stage_configs(data, args.charts, smoke, args.preset)
+    model = configs["puzzle"]["model_cfg"]
+    if args.layer1_color:
+        model["layer1_color"] = args.layer1_color
+    report["layer1_color"] = model["layer1_color"]
     report.pop("next_stage", None)
     report["status"] = "running"
     points = out / "geometry" / "pcd.npy"

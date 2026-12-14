@@ -33,10 +33,15 @@ python train_pipeline.py --charts 1 --data-root /path/to/dtu/scan55 --run output
 **Four charts · Extension** — [Blender chair with the required initializer](docs/DATA.md#blender-four-chart-inputs)
 
 ```bash
-python train_pipeline.py --charts 4 --data-root /path/to/chair --run output/chair
+python train_pipeline.py --charts 4 --layer1-color shared_atlas --data-root /path/to/chair --run output/chair
 ```
 
-The full pipeline trains all four stages and renders the test split. Open `inference/preview-000.png` in the run directory to compare the reference, full reconstruction and atlas-only render. You can now [edit the texture](#texture-replacement-and-editing).
+Choose how Layer 1 gets its color with `--layer1-color` or `model_cfg.layer1_color` in the PuzzleGS YAML. Both options work with either chart count.
+
+- `local_rgb` (paper default) learns independent RGB patches for detail surfels.
+- `shared_atlas` samples the frozen RGB atlas at each detail surfel’s own UV coordinates. Layer 0 stays fixed while Layer 1 learns geometry, opacity, scalar shading and SH coefficients.
+
+The full pipeline trains all four stages and renders the test split. Open `inference/preview-000.png` in the run directory to compare the reference, full reconstruction and Layer 0 atlas-only render. You can now [edit the texture](#texture-replacement-and-editing).
 
 For a quick check, add `--smoke-test` and use a separate directory. Use `--memory-gib` to adjust the default 8 GiB PyTorch allocator limit per training process.
 
@@ -62,7 +67,7 @@ python train_pipeline.py --run "$run" --stage uv
 python train_pipeline.py --run "$run" --stage puzzle
 ```
 
-Each stage reads the run settings and previous outputs from `$run`. Set optional flags such as `--smoke-test` or `--preset dtu_scan114` on the geometry command. For custom settings, see the underlying [single-chart](docs/SINGLE_CHART.md) and [four-chart](docs/BLENDER.md#run-individual-stages) commands.
+Each stage reads the run settings and previous outputs from `$run`. Set optional flags such as `--layer1-color shared_atlas` or `--smoke-test` on the geometry command. For custom settings, see the underlying [single-chart](docs/SINGLE_CHART.md) and [four-chart](docs/BLENDER.md#run-individual-stages) commands.
 
 ## Inference and evaluation
 
@@ -93,6 +98,8 @@ edits="$run/edits"
 ```
 
 ### Replace the texture
+
+For `shared_atlas`, whole-texture replacement scales the SH coefficients of both layers to 10% to reduce color leakage. Reconstruction and local painting use the full SH coefficients.
 
 ```bash
 # Checkerboard

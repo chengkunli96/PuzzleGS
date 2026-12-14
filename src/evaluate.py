@@ -603,7 +603,7 @@ def parse_args():
     parser.add_argument('--skip-train', action='store_true', help='skip training set rendering')
     parser.add_argument('--skip-test', action='store_true', help='skip test set rendering')
     parser.add_argument('--decomposed', action='store_true',
-                        help='decomposed rendering: RGB-only, RGB-shaded, Layer-0 shading, Layer-1 + Layer-0 SH residual')
+                        help='decomposed rendering: RGB-only, RGB-shaded, Layer-0 shading, atlas-independent residual')
     parser.add_argument('--layer-render', action='store_true',
                         help='render each layer separately (stage 1 only: Layer0-tex, Layer1-nt)')
     parser.add_argument('--no-sh', action='store_true',

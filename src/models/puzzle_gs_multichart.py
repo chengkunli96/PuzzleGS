@@ -7,7 +7,6 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from .inference import check_keys
 from .puzzle_gs_v3 import PuzzleGaussian3D_V3
 
 
@@ -15,9 +14,7 @@ class PuzzleGaussian3D_MultiChart(PuzzleGaussian3D_V3):
     multichart = True
 
     def __init__(self, cfg, *args, **kwargs):
-        # Older run configurations prefix the backend with its provider name.
-        backend = cfg.get("uv_backend")
-        if not isinstance(backend, str) or backend.rsplit("_", 1)[-1] != "multichart":
+        if cfg.uv_backend != "multichart":
             raise ValueError("MultiChart requires uv_backend=multichart")
         if cfg.get("normalize_uv_for_texture") or cfg.get("use_uv_anchor") or cfg.get("uv_support_mask"):
             raise ValueError("MultiChart uses packed UVs with inverse-surface support")
@@ -87,9 +84,3 @@ class PuzzleGaussian3D_MultiChart(PuzzleGaussian3D_V3):
         state = super().state_dict()
         state["atlas_layout"] = dict(charts=4, rows=2, columns=2, resolution=self.global_texture_size)
         return state
-
-    def load_state_dict(self, state_dict, optim_cfg=None):
-        if optim_cfg is not None:
-            check_keys(state_dict, self, state_dict.get("training_iteration", 0))
-        super().load_state_dict(state_dict, optim_cfg)
-        self.uv_net.eval().requires_grad_(False)

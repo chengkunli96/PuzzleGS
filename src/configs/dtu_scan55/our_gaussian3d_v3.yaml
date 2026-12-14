@@ -26,6 +26,7 @@ model_cfg:
   patch_size: 16
   alpha_init_image: assets/alpha_init_gaussian_small.png
 
+  layer1_color: local_rgb
   stage_transition_iter: 6000
   texture_freeze_iter: 4000
 
