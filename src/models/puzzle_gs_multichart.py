@@ -80,6 +80,11 @@ class PuzzleGaussian3D_MultiChart(PuzzleGaussian3D_V3):
     def _compute_uv_jacobian(self, xyz, eps=1e-4):
         return torch.cat([self.uv_net.jacobian(part, eps) for part in xyz.detach().split(4096)])
 
+    def _detail_coordinates(self):
+        # Evaluate the moving layer as a single batch for consistent finite differences.
+        xyz = self._xyz_nt
+        return self.uv_net(xyz), self.uv_net.jacobian(xyz) * 0.5
+
     def state_dict(self):
         state = super().state_dict()
         state["atlas_layout"] = dict(charts=4, rows=2, columns=2, resolution=self.global_texture_size)

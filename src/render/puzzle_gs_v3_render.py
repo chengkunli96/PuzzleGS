@@ -167,8 +167,7 @@ def puzzle_gs_v3_render(
     texture_alpha = _get_texture_alpha(gaussians, viewpoint_camera, cfg, backface_culling)
 
 
-    uvs = gaussians.get_uvs                    # (N, 2) in [0, 1]
-    gradient_uvs = gaussians.get_gradient_uvs  # (N, 6) Jacobian row-major
+    uvs, gradient_uvs = gaussians.texture_coordinates()
 
 
     texture = gaussians.get_texture  # (TR, TR, 3) in [0, 1]
@@ -285,8 +284,7 @@ def puzzle_gs_v3_render_all(
     texture_alpha = _get_texture_alpha(gaussians, viewpoint_camera, cfg, backface_culling)
 
 
-    uvs = gaussians.get_uvs                    # (N, 2)
-    gradient_uvs = gaussians.get_gradient_uvs  # (N, 6)
+    uvs, gradient_uvs = gaussians.texture_coordinates()
 
 
     texture = (gaussians.get_texture if edited_texture is None
@@ -544,8 +542,7 @@ def puzzle_gs_v3_render_layer(
         all_scaling = gaussians.get_scaling
         all_rotation = gaussians.get_rotation
         all_texture_alpha = _get_texture_alpha(gaussians, viewpoint_camera, cfg, backface_culling)
-        all_uvs = gaussians.get_uvs
-        all_gradient_uvs = gaussians.get_gradient_uvs
+        all_uvs, all_gradient_uvs = gaussians.texture_coordinates(base_only=layer == "tex")
         all_shading_texture = gaussians.get_shading_texture
         all_shs = gaussians.get_features if gaussians.use_color_residual else None
         texture = gaussians.get_texture

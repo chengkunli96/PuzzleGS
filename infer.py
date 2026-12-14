@@ -27,12 +27,13 @@ def _atlas_only(model, camera, render_cfg, background):
 
     count = len(model._xyz)
     xyz = model.get_xyz[:count]
+    uv, jacobian = model.texture_coordinates(base_only=True)
     settings = _create_raster_settings(camera, model, render_cfg, background, 1.0, False)
     rasterizer = _rasterizer(model, settings)
     image, _, _ = rasterizer(
         means3D=xyz, means2D=torch.zeros_like(xyz),
         texture_alpha=_get_texture_alpha(model, camera, render_cfg, None)[:count],
-        uvs=model.get_uvs[:count], gradient_uvs=model.get_gradient_uvs[:count],
+        uvs=uv, gradient_uvs=jacobian,
         texture=model.get_texture,
         shading_texture=xyz.new_ones((count, 3, model.patch_size, model.patch_size)),
         shs=None, colors_precomp=xyz.new_zeros((count, 3)), scales=model.get_scaling[:count],

@@ -221,6 +221,7 @@ class PuzzleGaussian3D_V3(BaseModel):
                           self._texture_alpha, self._texture_shading, self._global_texture_rgb,
                           self._features_dc, self._features_rest):
             parameter.requires_grad_(False)
+        self._base_uv, self._base_jacobian = self._base_coordinates()
 
     @torch.no_grad()
     def _initial_layer1_shading(self):
@@ -228,7 +229,7 @@ class PuzzleGaussian3D_V3(BaseModel):
             return self._texture_shading.detach().clone()
 
         # Bake the initial atlas color into each independent RGB patch.
-        grid = self._get_layer0_texture_uv().view(1, -1, 1, 2)
+        grid = self._base_uv.view(1, -1, 1, 2)
         rgb = F.grid_sample(self._global_texture_rgb.sigmoid(), grid,
                             align_corners=True, padding_mode="border")
         rgb = rgb.permute(2, 1, 0, 3)
@@ -245,47 +246,12 @@ class PuzzleGaussian3D_V3(BaseModel):
         self._opacity_nt = nn.Parameter(self._opacity.detach().clone())
         self._texture_alpha_nt = nn.Parameter(self._texture_alpha.detach().clone())
         self._texture_shading_nt = nn.Parameter(self._initial_layer1_shading())
-        self._features_dc_nt = nn.Parameter(self._features_dc.detach().clone(), requires_grad=self.use_color_residual)
-        self._features_rest_nt = nn.Parameter(self._features_rest.detach().clone(), requires_grad=self.use_color_residual)
+        self._features_dc_nt = nn.Parameter(self._features_dc.detach().clone())
+        self._features_rest_nt = nn.Parameter(self._features_rest.detach().clone())
 
         self._stage = 1
         self.log.info("Froze Layer 0 and initialized %d Layer 1 surfels (%s)", N, self.cfg.layer1_color)
-        self._setup_stage1_optimizer()
-
-    def _setup_stage1_optimizer(self):
-        """Build optimizer parameter groups for the residual stage."""
-        optim_cfg = self.optim_cfg
-
-        layer1_groups = [
-            {'params': [self._xyz_nt], 'lr': optim_cfg.get('position_lr', 0.00016) * self.spatial_lr_scale, 'name': 'xyz'},
-            {'params': [self._scaling_nt], 'lr': optim_cfg.get('scaling_lr', 0.005), 'name': 'scaling'},
-            {'params': [self._rotation_nt], 'lr': optim_cfg.get('rotation_lr', 0.001), 'name': 'rotation'},
-            {'params': [self._opacity_nt], 'lr': optim_cfg.get('opacity_lr', 0.05), 'name': 'opacity'},
-            {'params': [self._texture_shading_nt], 'lr': optim_cfg.get('texture_shading_lr', 0.01), 'name': 'texture_shading'},
-        ]
-
-        if self.alpha_mode == 'texture':
-            layer1_groups.append({
-                'params': [self._texture_alpha_nt],
-                'lr': optim_cfg.get('texture_alpha_lr', 0.01),
-                'name': 'texture_alpha',
-            })
-
-        if self.use_color_residual:
-            layer1_groups.extend([
-                {'params': [self._features_dc_nt], 'lr': optim_cfg.get('features_dc_lr', 0.0025), 'name': 'f_dc'},
-                {'params': [self._features_rest_nt], 'lr': optim_cfg.get('features_rest_lr', 0.0025 / 20.0), 'name': 'f_rest'},
-            ])
-
-        self.optimizer = torch.optim.Adam(layer1_groups, lr=0.0, eps=1e-15)
-        self.xyz_scheduler_args = get_expon_lr_func(
-            lr_init=optim_cfg.get('position_lr', 0.00016) * self.spatial_lr_scale,
-            lr_final=optim_cfg.get('position_lr_final', 0.0000016) * self.spatial_lr_scale,
-            lr_delay_mult=optim_cfg.get('position_lr_delay_mult', 0.01),
-            max_steps=optim_cfg.get('position_lr_max_steps', 30000)
-        )
-
-        self._freeze_texture()
+        self.setup_optim(self.optim_cfg)
 
     def initialize(self, pcd: BasicPointCloud, spatial_lr_scale: float):
         """Initialize geometry from the configured UV grid or geometry checkpoint."""
@@ -977,37 +943,36 @@ class PuzzleGaussian3D_V3(BaseModel):
         return n
 
 
-    @property
-    def get_uvs(self):
-        """Convert network coordinates to texture coordinates in [0, 1]."""
+    def _base_coordinates(self):
+        """Return UVs in [-1, 1] and the Jacobian of normalized atlas coordinates."""
         uv = self._get_layer0_texture_uv()
-        if self._stage == 1 and self.shared_atlas:
-            uv = torch.cat([uv, self._compute_uv_from_xyz(self._xyz_nt)])
-        uv = ((uv + 1) * 0.5).clamp(0, 1)
-        if self._stage == 1 and not self.shared_atlas:
-            uv = F.pad(uv, (0, 0, 0, len(self._xyz_nt)))
-        return uv
-
-    @property
-    def get_gradient_uvs(self):
-        """Return packed UV derivatives aligned with the renderer surfel order."""
         if self.use_uv_anchor:
-            if self._uv_anchor_gradient.shape[0] != self._xyz.shape[0]:
-                raise RuntimeError(
-                    "UV anchor-gradient/Layer-0 size mismatch: "
-                    f"{self._uv_anchor_gradient.shape[0]} vs {self._xyz.shape[0]}"
-                )
-            # Cached dq_01/dx from pinv(d(W(G(q)))/dq).
-            jac = self._uv_anchor_gradient
+            if len(self._uv_anchor_gradient) != len(uv):
+                raise ValueError("UV anchors and gradients must have the same length")
+            return uv, self._uv_anchor_gradient
+        return uv, self._compute_uv_jacobian(self._xyz) * 0.5
+
+    def _detail_coordinates(self):
+        xyz = self._xyz_nt
+        return self._compute_uv_from_xyz(xyz), self._compute_uv_jacobian(xyz) * 0.5
+
+    @torch.no_grad()
+    def texture_coordinates(self, *, base_only=False):
+        """Pack atlas UVs and Jacobians in rasterizer order. Only Layer 1 moves in stage 1."""
+        if self._stage == 0:
+            uv, jac = self._base_coordinates()
         else:
-            jac = self._compute_uv_jacobian(self._xyz)  # (N, 2, 3), detached
-            jac = jac * 0.5
-        if self._stage == 1:
-            if self.shared_atlas:
-                jac = torch.cat([jac, self._compute_uv_jacobian(self._xyz_nt) * 0.5])
-            else:
-                jac = F.pad(jac, (0, 0, 0, 0, 0, len(self._xyz_nt)))
-        return jac.reshape(-1, 6)
+            uv, jac = self._base_uv, self._base_jacobian
+            if not base_only and self.shared_atlas:
+                detail_uv, detail_jac = self._detail_coordinates()
+                uv = torch.cat([uv, detail_uv])
+                jac = torch.cat([jac, detail_jac])
+        uv = ((uv + 1) * 0.5).clamp(0, 1)
+        jac = jac.reshape(-1, 6)
+        if self._stage == 1 and not base_only and not self.shared_atlas:
+            padding = (0, 0, 0, len(self._xyz_nt))
+            return F.pad(uv, padding), F.pad(jac, padding)
+        return uv, jac
 
     @staticmethod
     @torch.no_grad()
@@ -1124,57 +1089,45 @@ class PuzzleGaussian3D_V3(BaseModel):
         return culled_alpha
 
 
-    def training_setup(self, optim_cfg):
+    def setup_optim(self, optim_cfg):
+        """Optimize the active layer with the same schedule in both stages."""
         self.optim_cfg = optim_cfg
+        if self._stage == 0:
+            xyz, scaling, rotation, opacity = self._xyz, self._scaling, self._rotation, self._opacity
+            shading, alpha = self._texture_shading, self._texture_alpha
+            dc, rest = self._features_dc, self._features_rest
+        else:
+            xyz, scaling, rotation, opacity = self._xyz_nt, self._scaling_nt, self._rotation_nt, self._opacity_nt
+            shading, alpha = self._texture_shading_nt, self._texture_alpha_nt
+            dc, rest = self._features_dc_nt, self._features_rest_nt
 
-        l = [
-            {'params': [self._xyz], 'lr': optim_cfg.get('position_lr', 0.00016) * self.spatial_lr_scale, 'name': 'xyz'},
-            {'params': [self._scaling], 'lr': optim_cfg.get('scaling_lr', 0.005), 'name': 'scaling'},
-            {'params': [self._rotation], 'lr': optim_cfg.get('rotation_lr', 0.001), 'name': 'rotation'},
-            {'params': [self._opacity], 'lr': optim_cfg.get('opacity_lr', 0.05), 'name': 'opacity'},
-            {'params': [self._texture_shading], 'lr': optim_cfg.get('texture_shading_lr', 0.01), 'name': 'texture_shading'},
+        position_lr = optim_cfg.get('position_lr', 0.00016) * self.spatial_lr_scale
+        groups = [
+            dict(params=[xyz], lr=position_lr, name='xyz'),
+            dict(params=[scaling], lr=optim_cfg.get('scaling_lr', 0.005), name='scaling'),
+            dict(params=[rotation], lr=optim_cfg.get('rotation_lr', 0.001), name='rotation'),
+            dict(params=[opacity], lr=optim_cfg.get('opacity_lr', 0.05), name='opacity'),
+            dict(params=[shading], lr=optim_cfg.get('texture_shading_lr', 0.01), name='texture_shading'),
         ]
-
         if self.alpha_mode == 'texture':
-            l.append({
-                'params': [self._texture_alpha],
-                'lr': optim_cfg.get('texture_alpha_lr', 0.01),
-                'name': 'texture_alpha',
-            })
-
+            groups.append(dict(params=[alpha], lr=optim_cfg.get('texture_alpha_lr', 0.01), name='texture_alpha'))
         if self.use_color_residual:
-            l.extend([
-                {'params': [self._features_dc], 'lr': optim_cfg.get('features_dc_lr', 0.0025), 'name': 'f_dc'},
-                {'params': [self._features_rest], 'lr': optim_cfg.get('features_rest_lr', 0.0025 / 20.0), 'name': 'f_rest'},
+            groups.extend([
+                dict(params=[dc], lr=optim_cfg.get('features_dc_lr', 0.0025), name='f_dc'),
+                dict(params=[rest], lr=optim_cfg.get('features_rest_lr', 0.0025 / 20.0), name='f_rest'),
             ])
-
-        self.optimizer = torch.optim.Adam(l, lr=0.0, eps=1e-15)
-
-        # Position LR scheduler (exponential decay like 2DGS)
+        self.optimizer = torch.optim.Adam(groups, lr=0.0, eps=1e-15)
         self.xyz_scheduler_args = get_expon_lr_func(
-            lr_init=optim_cfg.get('position_lr', 0.00016) * self.spatial_lr_scale,
+            lr_init=position_lr,
             lr_final=optim_cfg.get('position_lr_final', 0.0000016) * self.spatial_lr_scale,
             lr_delay_mult=optim_cfg.get('position_lr_delay_mult', 0.01),
             max_steps=optim_cfg.get('position_lr_max_steps', 30000)
         )
-
-
-        self._setup_texture_optimizer()
-        self.log.info("V3 training setup complete")
-
-    def _setup_texture_optimizer(self):
-        tex_lr = self.optim_cfg.get('tex_rgb_lr', 0.01)
-        self.optimizer_tex = torch.optim.Adam(
-            [{'params': [self._global_texture_rgb], 'lr': tex_lr, 'name': 'tex_rgb'}],
-            lr=0.0, eps=1e-15
-        )
-
-    def setup_optim(self, optim_cfg):
-        if self._stage == 1:
-            self.optim_cfg = optim_cfg
-            self._setup_stage1_optimizer()
-        else:
-            self.training_setup(optim_cfg)
+        self.optimizer_tex = None
+        if self._global_texture_rgb.requires_grad:
+            self.optimizer_tex = torch.optim.Adam(
+                [self._global_texture_rgb], lr=optim_cfg.get('tex_rgb_lr', 0.01), eps=1e-15
+            )
 
     def update_learning_rate(self, iteration):
         """Position LR scheduling"""
@@ -1662,12 +1615,12 @@ class PuzzleGaussian3D_V3(BaseModel):
 
         # Adam moments must be attached to the final restored parameter objects.
         if optim_cfg is not None:
+            if not state_dict['texture_trainable']:
+                self._freeze_texture()
             self.setup_optim(optim_cfg)
             self.optimizer.load_state_dict(state_dict['optimizer'])
-            if state_dict['texture_trainable']:
+            if self.optimizer_tex is not None:
                 self.optimizer_tex.load_state_dict(state_dict['optimizer_tex'])
-            else:
-                self._freeze_texture()
 
     def save_point_cloud(self, path):
         xyz = self.get_xyz.detach().cpu().numpy()
@@ -1870,7 +1823,7 @@ class PuzzleGaussian3D_V3(BaseModel):
             self._texture_shading_nt = nn.Parameter(self._texture_shading_nt.data[keep_mask])
             self._features_dc_nt = nn.Parameter(self._features_dc_nt.data[keep_mask])
             self._features_rest_nt = nn.Parameter(self._features_rest_nt.data[keep_mask])
-            self._setup_stage1_optimizer()
+            self.setup_optim(self.optim_cfg)
             self.log.info(f"Pruned {num_pruned} detail patches, Layer 1 remaining: {self._xyz_nt.shape[0]}")
         else:
 
@@ -1885,7 +1838,7 @@ class PuzzleGaussian3D_V3(BaseModel):
             if self.use_uv_anchor:
                 self._uv_anchor = self._uv_anchor[keep_mask]
                 self._uv_anchor_gradient = self._uv_anchor_gradient[keep_mask]
-            self.training_setup(self.optim_cfg)
+            self.setup_optim(self.optim_cfg)
             self.log.info(f"Pruned {num_pruned} patches, remaining: {self._xyz.shape[0]}")
 
     def _append_patches(self, new_xyz, new_scaling, new_rotation, new_opacity,
@@ -1923,7 +1876,7 @@ class PuzzleGaussian3D_V3(BaseModel):
                 [self._uv_anchor_gradient, new_uv_anchor_gradient], dim=0
             )
 
-        self.training_setup(self.optim_cfg)
+        self.setup_optim(self.optim_cfg)
 
     def _append_patches_nt(self, new_xyz, new_scaling, new_rotation, new_opacity,
                            new_texture_alpha,
@@ -1951,7 +1904,7 @@ class PuzzleGaussian3D_V3(BaseModel):
         self._features_dc_nt = nn.Parameter(torch.cat([self._features_dc_nt.data, new_features_dc], dim=0))
         self._features_rest_nt = nn.Parameter(torch.cat([self._features_rest_nt.data, new_features_rest], dim=0))
 
-        self._setup_stage1_optimizer()
+        self.setup_optim(self.optim_cfg)
 
     def _reset_optimizer_state(self, indices):
         if self.optimizer is None:
