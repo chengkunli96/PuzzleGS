@@ -87,7 +87,7 @@ function group(button) {
 function update() {
   for (const p of players) {
     const active = !document.hidden && (viewer.open ? viewer.contains(p.node) : p.visible);
-    if (active && p.state.running) {
+    if (active && p.state.running && !p.node.classList.contains('show-atlas')) {
       if (p.video.paused)
         p.video.play().catch((error) => {
           if (error.name === 'NotAllowedError') p.state.pause();
@@ -221,19 +221,44 @@ function addScene([id, label, dataset]) {
   $('#scenes').append(scene);
   register(scene, video, comparisons);
   const expand = $('.expand', scene);
+  const atlasButton = $('.atlas-button', scene);
+  const atlas = new Image();
+  atlas.className = 'scene-atlas';
+  atlas.alt = label + ' original RGB texture atlas';
+  stage.after(atlas);
   expand.setAttribute('aria-label', 'Enlarge ' + label + ' comparison');
-  expand.onclick = () => {
+
+  function showAtlas(visible) {
+    if (visible && !atlas.src) atlas.src = 'media/atlases/' + id + '.webp';
+    scene.classList.toggle('show-atlas', visible);
+    $('span', atlasButton).textContent = visible ? 'View render' : 'tex';
+    atlasButton.title = visible ? 'View render' : 'View texture atlas';
+    atlasButton.setAttribute('aria-label', atlasButton.title + ' for ' + label);
+  }
+
+  function enlarge(trigger) {
     const placeholder = document.createElement('div');
     placeholder.style.height = scene.offsetHeight + 'px';
     scene.replaceWith(placeholder);
     content.append(scene);
-    meta.insertBefore(comparisons.button, material);
-    openModal(label + ' comparison', () => {
+    meta.insertBefore(comparisons.button, atlasButton);
+    atlasButton.removeAttribute('aria-haspopup');
+    showAtlas(trigger === atlasButton);
+    openModal(label + ' comparison and texture atlas', () => {
       placeholder.replaceWith(scene);
       $('.bar').append(comparisons.button);
-      expand.focus({ preventScroll: true });
+      showAtlas(false);
+      atlasButton.setAttribute('aria-haspopup', 'dialog');
+      trigger.focus({ preventScroll: true });
     });
+  }
+  expand.onclick = () => enlarge(expand);
+  atlasButton.onclick = () => {
+    if (!viewer.open) return enlarge(atlasButton);
+    showAtlas(!scene.classList.contains('show-atlas'));
+    update();
   };
+  showAtlas(false);
 }
 
 const more = $('#more');

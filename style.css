@@ -287,6 +287,7 @@ h1 span {
   gap: 18px;
 }
 .scene {
+  container-type: inline-size;
   background: white;
   border: 1px solid var(--line);
   border-radius: 19px;
@@ -384,6 +385,68 @@ h1 span {
 .meta {
   padding: 14px 18px;
   border-top: 1px solid #eeedf2;
+  gap: 6px;
+  white-space: nowrap;
+}
+.scene-atlas,
+.show-atlas .stage,
+.show-atlas .toggle,
+.show-atlas .material {
+  display: none;
+}
+.show-atlas .scene-atlas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+}
+.atlas-button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 0 10px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid #d6c9fa;
+  background: #f3efff;
+  color: #5835bb;
+  font-size: 14px;
+  font-weight: 760;
+}
+.atlas-button svg {
+  max-width: 15px;
+}
+.atlas-button:hover,
+.atlas-button:focus-visible {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+.show-atlas .atlas-button svg {
+  display: none;
+}
+@container (max-width: 365px) {
+  .scene .meta {
+    padding-inline: 10px;
+  }
+  .meta .material {
+    gap: 5px;
+    padding-inline: 6px;
+  }
+}
+@container (max-width: 342px) {
+  .meta .material span {
+    display: none;
+  }
+}
+@container (max-width: 265px) {
+  .meta .atlas-button {
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+  .meta h3 {
+    font-size: 14px;
+  }
 }
 h3 {
   font-size: 18px;
@@ -776,13 +839,30 @@ dialog::backdrop {
   right: 0;
 }
 .content .scene {
-  width: min(76dvh, 92vw, 760px);
+  width: min(92vw, 760px, max(250px, 100dvh - 170px));
 }
 .content .expand {
   display: none;
 }
 .content .toggle {
-  margin: auto;
+  margin: 0 auto;
+}
+@container (max-width: 480px) {
+  .content .toggle { width: 33px; }
+  .content .toggle span { display: none; }
+  .content .material span { display: none; }
+}
+@media (max-height: 430px) and (orientation: landscape) {
+  .dismiss {
+    top: 0;
+    right: -39px;
+  }
+  .content .scene {
+    width: min(100vw - 92px, 100dvh - 78px);
+  }
+  .content .meta {
+    padding: 8px;
+  }
 }
 body:has(dialog[open]) {
   overflow: hidden;
