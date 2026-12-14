@@ -99,12 +99,13 @@ const observer = new IntersectionObserver((entries) => {
   for (const entry of entries) {
     const p = players.find((item) => item.node === entry.target);
     p.visible = entry.isIntersecting;
+    if (p.visible) p.loadPoster?.();
   }
   update();
 });
 document.addEventListener('visibilitychange', update);
-function register(node, video, state) {
-  players.push({ node, video, state, visible: false });
+function register(node, video, state, loadPoster) {
+  players.push({ node, video, state, loadPoster, visible: false });
   observer.observe(node);
 }
 
@@ -164,8 +165,10 @@ function addScene([id, label, dataset]) {
   select.setAttribute('aria-label', label + ' replacement texture');
   for (const [key, name] of Object.entries(names)) select.add(new Option(name, key));
 
+  let switching = false;
   // Each frame packs the original and the three textures in menu order.
   function draw() {
+    if (switching) return;
     const source = video.readyState >= 2 ? video : poster;
     if (source === poster && (!poster.complete || !poster.naturalWidth)) return;
     const size = source === video ? video.videoHeight : poster.naturalHeight;
@@ -198,7 +201,11 @@ function addScene([id, label, dataset]) {
     cancelDraw();
     draw();
   };
-  video.onloadeddata = video.onseeked = poster.onload = draw;
+  video.onloadeddata = poster.onload = draw;
+  video.onseeked = () => {
+    switching = false;
+    draw();
+  };
   wipe.oninput = () => {
     stage.style.setProperty('--split', wipe.value + '%');
     wipe.setAttribute('aria-valuetext', wipe.value + '% original, ' + (100 - wipe.value) + '% edited');
@@ -216,10 +223,28 @@ function addScene([id, label, dataset]) {
   };
   wipe.oninput();
   select.onchange();
-  poster.src = 'media/scenes/' + id + '.jpg';
-  video.src = 'media/scenes/' + id + '.mp4';
+  const preview = 'media/previews/' + id;
+  const original = 'media/scenes/' + id;
+  video.src = preview + '.mp4';
+  function loadPoster() {
+    if (!poster.src) poster.src = preview + '.webp';
+  }
+
+  // Keep the current frame visible while loading the larger video on demand.
+  function setQuality(full) {
+    const path = full ? original : preview;
+    if (video.getAttribute('src') === path + '.mp4') return;
+    const time = video.currentTime;
+    switching = time > 0;
+    video.onloadedmetadata = () => {
+      if (time) video.currentTime = time;
+    };
+    video.preload = full || switching ? 'auto' : 'none';
+    video.src = path + '.mp4';
+    if (!time) poster.src = path + (full ? '.jpg' : '.webp');
+  }
   $('#scenes').append(scene);
-  register(scene, video, comparisons);
+  register(scene, video, comparisons, loadPoster);
   const expand = $('.expand', scene);
   const atlasButton = $('.atlas-button', scene);
   const atlas = new Image();
@@ -243,10 +268,12 @@ function addScene([id, label, dataset]) {
     content.append(scene);
     meta.insertBefore(comparisons.button, atlasButton);
     atlasButton.removeAttribute('aria-haspopup');
+    if (trigger === expand) setQuality(true);
     showAtlas(trigger === atlasButton);
     openModal(label + ' comparison and texture atlas', () => {
       placeholder.replaceWith(scene);
       $('.bar').append(comparisons.button);
+      setQuality(false);
       showAtlas(false);
       atlasButton.setAttribute('aria-haspopup', 'dialog');
       trigger.focus({ preventScroll: true });
@@ -255,6 +282,7 @@ function addScene([id, label, dataset]) {
   expand.onclick = () => enlarge(expand);
   atlasButton.onclick = () => {
     if (!viewer.open) return enlarge(atlasButton);
+    if (scene.classList.contains('show-atlas')) setQuality(true);
     showAtlas(!scene.classList.contains('show-atlas'));
     update();
   };

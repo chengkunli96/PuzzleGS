@@ -589,6 +589,7 @@ figcaption {
 }
 .diagram img {
   display: block;
+  height: auto;
   width: 100%;
   padding: 2%;
 }
