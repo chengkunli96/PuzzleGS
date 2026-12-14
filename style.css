@@ -169,6 +169,7 @@ h1 span {
   font-weight: 800;
 }
 .actions {
+  flex-wrap: wrap;
   justify-content: center;
   gap: 12px;
 }
@@ -888,11 +889,15 @@ body:has(dialog[open]) {
     margin: 14px auto 18px;
     font-size: 14px;
   }
+  .actions {
+    gap: 7px;
+  }
   .pill,
   .solid {
+    gap: 5px;
     height: 40px;
     font-size: 13px;
-    padding: 0 16px;
+    padding: 0 clamp(6px, 3vw, 16px);
   }
   .bar {
     flex-wrap: wrap;
