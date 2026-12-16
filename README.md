@@ -1,31 +1,89 @@
 # PuzzleGS: Learning Editable Texture Atlases from Object-Centric 3D Gaussian Splatting
 
-[Project page](https://chengkunli96.github.io/PuzzleGS/) · [Pretrained models](https://huggingface.co/chengkunli96/PuzzleGS) · [Installation](#installation) · [Training](#run-the-complete-pipeline) · [Texture editing](#texture-replacement-and-editing)
+> Given calibrated multi-view images, **PuzzleGS** learns a 3D Gaussian splatting representation with **one editable 2D texture atlas**.
+> A single edit to the atlas changes the surface appearance across novel views without retraining.
 
-This repository contains the official implementation of **PuzzleGS**, a 3D Gaussian splatting representation for object-centric reconstruction and texture editing.
+Chengkun Li, Kai Chen, Shi Qiu, Jason Ying-Kuen Chan, Qi Dou<br>
+*The Chinese University of Hong Kong*
 
-Given calibrated multi-view images, PuzzleGS learns a shared 2D albedo atlas over surface-aligned Gaussian surfels. By separating albedo from shading and view-dependent appearance, the representation supports texture replacement and local painting across novel views without retraining.
+[![Project Page](https://img.shields.io/badge/Project-Page-6C49DE.svg)](https://chengkunli96.github.io/PuzzleGS/)
+[![Hugging Face Models](https://img.shields.io/badge/Hugging%20Face-19%20Models-FFCC4D.svg)](https://huggingface.co/chengkunli96/PuzzleGS)
+[![Texture Editing Demo](https://img.shields.io/badge/Demo-Texture%20Editing-228963.svg)](https://chengkunli96.github.io/PuzzleGS/#editing)
 
-## Method
+## 🌟 Highlights
 
-**Surface parameterization.** In the single-chart formulation, we learn a forward map $\phi$ from the reconstructed surface to a square UV domain and an inverse map from UV coordinates to 3D. We keep the initial 3DGS geometry fixed and optimize the maps using cycle consistency, surface coverage, distortion regularization, and normal alignment. We initialize surfel centers by mapping a regular UV grid back to 3D.
+- **Distortion-aware UV mapping.** The single-chart formulation learns a bidirectional map between the reconstructed surface and a square UV domain. The four-chart extension packs four local maps into one atlas.
+- **Per-pixel texture sampling.** A custom CUDA rasterizer uses a local Jacobian to sample distinct texture coordinates within each Gaussian surfel.
+- **Editable appearance.** Separating albedo from shading and view-dependent color enables texture replacement and local painting. A residual layer of surfels recovers fine details.
 
-**Per-pixel texture sampling.** For a ray intersecting surfel $i$ at $\mathbf{p}$, the rasterizer approximates the UV coordinates by linearizing $\phi$ at the surfel center $\boldsymbol{\mu}_i$.
+<details>
+<summary>Method details and texture-coordinate approximation</summary>
 
-$$
+We freeze the initial 3DGS geometry and optimize the forward and inverse maps using cycle consistency, surface coverage, distortion regularization, and normal alignment. Mapping a regular UV grid back to 3D initializes the surface-aligned surfels.
+
+For a ray intersecting surfel $i$ at $\mathbf{p}$, we linearize the forward map $\phi$ at the surfel center $\boldsymbol{\mu}_i$ to approximate the texture coordinates.
+
+```math
 \mathbf{u}_i(\mathbf{p}) \approx
 \phi(\boldsymbol{\mu}_i) + \mathbf{J}_{\phi}(\boldsymbol{\mu}_i)(\mathbf{p} - \boldsymbol{\mu}_i).
-$$
+```
 
-This approximation allows pixels within a single surfel footprint to sample distinct atlas locations without evaluating the mapping network at every pixel.
+The texture layer (Layer 0) combines the shared albedo atlas with per-surfel shading and view-dependent spherical harmonics (SH). Local alpha textures control each surfel's spatial support. We then freeze Layer 0 and fit the residual layer (Layer 1).
 
-**Appearance decomposition.** The texture layer (Layer 0) combines the shared albedo atlas with per-surfel shading and view-dependent spherical harmonics (SH). Local alpha textures determine each surfel's spatial support. After fitting Layer 0, we freeze it and optimize a residual layer (Layer 1) to recover localized reconstruction errors.
+A single chart can introduce seams or overlap on surfaces with holes. The four-chart extension uses a 2 × 2 layout and the same editing interface. Edits that cross chart boundaries may still exhibit discontinuities.
 
-A single chart can introduce seams, overlap, and distortion on surfaces with holes. The four-chart extension packs four local parameterizations into a single atlas in a 2 × 2 layout. Both parameterizations use the same rendering and editing interface.
+</details>
 
-## Experimental results
+## 🚀 Quick Start
 
-**Novel-view synthesis.** We evaluate the full representation on held-out views before editing. We average the scores over test views within each scene, then give each scene equal weight. All three evaluations use local RGB textures in the residual layer (`local_rgb`).
+### Installation
+
+Follow the [installation guide](docs/INSTALL.md) to set up Python 3.10, PyTorch, PyTorch3D, and CUDA on Linux with an NVIDIA GPU. From the repository root, build and verify the native extensions.
+
+```bash
+./install.sh
+```
+
+### Pretrained models
+
+The [19 released checkpoints](https://huggingface.co/chengkunli96/PuzzleGS) correspond to the [interactive gallery](https://chengkunli96.github.io/PuzzleGS/#results). To inspect a learned atlas without downloading the dataset, use the Blender Chair model.
+
+```bash
+python -m pip install huggingface_hub
+hf download chengkunli96/PuzzleGS blender/chair/model.pth blender/chair/config.yaml \
+  --local-dir checkpoints
+
+model=checkpoints/blender/chair
+python train_pipeline.py --stage edit --checkpoint "$model/model.pth" \
+  --config "$model/config.yaml" --export-only --output output/chair-atlas
+```
+
+The exported atlas is `output/chair-atlas/texture_map.png`. Rendering requires the corresponding [images and cameras](docs/DATA.md) in the training coordinate frame.
+
+<details>
+<summary>Render held-out views from a pretrained checkpoint</summary>
+
+```bash
+model=checkpoints/blender/chair
+python infer.py --checkpoint "$model/model.pth" --config "$model/config.yaml" \
+  --data-root /path/to/chair --output output/chair-eval \
+  --layer0-views 0 1 2 --preview
+```
+
+This command evaluates the full model on all test views. For views 0, 1, and 2, each `preview-*.png` shows the reference, full reconstruction, and atlas-only rendering from left to right. The atlas-only rendering excludes shading, SH, and Layer 1.
+
+</details>
+
+<details>
+<summary>Gallery checkpoints and benchmark settings</summary>
+
+The paper evaluates 20 scenes with local RGB textures in the residual layer (Layer 1). The gallery omits DTU scan 65 and uses one chart for BlendedMVS Man and Blender Hotdog. DTU scan 83 and all Blender and BlendedMVS gallery models use `shared_atlas`. The [checkpoint manifest](https://huggingface.co/chengkunli96/PuzzleGS/blob/main/manifest.json) lists the chart count, color configuration, and checksums for each model.
+
+</details>
+
+## 📊 Experimental Results
+
+We evaluate novel-view synthesis on held-out images before editing. Each scene contributes equally to its dataset average.
 
 | Dataset | Scenes | Test views | Charts | PSNR (dB) ↑ | SSIM ↑ | LPIPS ↓ |
 |:--|--:|--:|--:|--:|--:|--:|
@@ -33,66 +91,57 @@ A single chart can introduce seams, overlap, and distortion on surfaces with hol
 | BlendedMVS | 5 | 69 | 4 | 23.618 | 0.8677 | 0.1404 |
 | NeRF Synthetic (Blender) | 5 | 1,000 | 4 | 33.189 | 0.9768 | 0.0183 |
 
-DTU evaluation applies the ground-truth foreground mask and uses LPIPS-VGG. BlendedMVS and Blender use full images composited over black and LPIPS-Alex. LPIPS values are comparable within each dataset.
+Across the ten DTU scenes, the single-chart model uses **52.51% of the atlas** on average. Multiple surface triangles overlap on **1.77% of occupied texels**. See the [full comparison](https://chengkunli96.github.io/PuzzleGS/#evaluation) for reconstruction and UV distortion metrics.
 
-**UV mapping quality.** Across the ten DTU scenes, the single-chart model occupies 52.51% of the atlas on average. Of the occupied texels, 1.77% are covered by more than one mapped surface triangle. The [project page](https://chengkunli96.github.io/PuzzleGS/#evaluation) reports the full comparison, including conformal and area distortion.
+<details>
+<summary>Evaluation protocol</summary>
 
-## Installation
+All rows use `local_rgb` for Layer 1. We average scores over test views within each scene before averaging across scenes. DTU uses ground-truth foreground masks and LPIPS-VGG. BlendedMVS and Blender use full images composited over black and LPIPS-Alex.
 
-The implementation requires Linux, an NVIDIA GPU, PyTorch, PyTorch3D, and a compatible CUDA toolkit. The [installation guide](docs/INSTALL.md) describes the tested Python 3.10 environment. After installing the dependencies, build and verify the CUDA extensions from the repository root.
+The inference scripts report per-view and mean PSNR and SSIM in `summary.json`. They score the rendered images directly, without the additional DTU foreground mask used in the table. See [layer-wise evaluation](docs/SINGLE_CHART.md#evaluate-the-layers-separately) for the appearance decomposition and additional metrics.
 
-```bash
-./install.sh
-```
+</details>
 
-## Pretrained models
+## 🛠️ Training
 
-We release [19 scene-specific checkpoints](https://huggingface.co/chengkunli96/PuzzleGS) corresponding to the interactive gallery. Relative to the benchmark, the gallery omits DTU scan 65 and uses one chart for BlendedMVS Man and Blender Hotdog. DTU scan 83 and all Blender and BlendedMVS gallery models use `shared_atlas` for texture editing. The [model manifest](https://huggingface.co/chengkunli96/PuzzleGS/blob/main/manifest.json) records the chart count, residual color configuration, and checksums for each scene.
+### Run the complete pipeline
 
-The Blender Chair example exports the learned RGB atlas without loading scene images or cameras.
+[Prepare the scene](docs/DATA.md) and choose a new run directory outside the dataset. Both chart counts use `train_pipeline.py` for geometry reconstruction, point extraction, UV learning, appearance optimization, and test-view evaluation.
 
-```bash
-python -m pip install huggingface_hub
-model=checkpoints/blender/chair
-hf download chengkunli96/PuzzleGS blender/chair/model.pth blender/chair/config.yaml \
-  --local-dir checkpoints
-
-python train_pipeline.py --stage edit --checkpoint "$model/model.pth" \
-  --config "$model/config.yaml" --export-only --output output/chair-atlas
-```
-
-The exported file is `output/chair-atlas/texture_map.png`. Rendering requires the corresponding [scene images and cameras](docs/DATA.md) in the coordinate frame used for training.
-
-## Run the complete pipeline
-
-[Data preparation](docs/DATA.md) describes the supported camera formats and scene layouts. Each run requires a new directory outside the dataset. The pipeline runs the four training stages followed by held-out evaluation.
-
-**Single chart (DTU scan 55).** The paper's formulation uses local RGB textures for the residual surfels.
+**Single chart · DTU scan 55**
 
 ```bash
 python train_pipeline.py --charts 1 --layer1-color local_rgb \
   --data-root /path/to/dtu/scan55 --run output/scan55
 ```
 
-**Four charts (Blender Chair).** The four-chart preset requires a [geometry initializer](docs/DATA.md#blender-four-chart-inputs) in the scene directory. The command below uses the gallery configuration. For the reconstruction setting in the table, set `--layer1-color local_rgb`.
+**Four charts · Blender Chair**
+
+The gallery configuration below requires the [Blender point cloud initializer](docs/DATA.md#blender-four-chart-inputs). For the benchmark configuration, set `--layer1-color local_rgb`.
 
 ```bash
 python train_pipeline.py --charts 4 --layer1-color shared_atlas \
   --data-root /path/to/chair --run output/chair
 ```
 
-The residual color source is independent of the chart count. Set it with `--layer1-color` or `model_cfg.layer1_color` in YAML.
+<details>
+<summary>Residual layer configuration</summary>
 
-| Configuration | Layer 1 appearance | Effect of atlas replacement |
+The chart count and the color source for Layer 1 are independent. Set the color source with `--layer1-color` or `model_cfg.layer1_color` in YAML.
+
+| Configuration | Layer 1 color | Effect of texture replacement |
 |:--|:--|:--|
-| `local_rgb` (default) | Each residual surfel learns a local RGB texture. | Residual surfels can retain the original color in regions with poor UV coverage. |
-| `shared_atlas` | Residual surfels sample the frozen atlas at their own UV coordinates and learn their own geometry, opacity, shading, and SH coefficients. | Both layers sample the replacement texture. |
+| `local_rgb` (default) | Each residual surfel learns a local RGB texture. | Residual surfels can retain the original color. |
+| `shared_atlas` | Residual surfels sample the frozen atlas at their own UV coordinates. | Both layers sample the replacement texture. |
 
-The `--smoke-test` option runs a reduced schedule for installation checks. The default PyTorch allocator limit is 8 GiB per training process and can be adjusted with `--memory-gib`.
+In `shared_atlas` mode, Layer 1 learns its own geometry, opacity, shading, and SH coefficients while Layer 0 remains fixed.
 
-### Stage-by-stage training
+</details>
 
-The geometry stage records the run configuration. Subsequent stages reuse these settings and the preceding checkpoints.
+<details>
+<summary>Stage-by-stage training and evaluation</summary>
+
+The geometry stage records the configuration. Subsequent stages reuse the same run directory and preceding checkpoints.
 
 ```bash
 scene=/path/to/dtu/scan55
@@ -112,71 +161,63 @@ python train_pipeline.py --run "$run" --stage uv
 
 # 4. Freeze the UV maps and fit the texture and residual layers.
 python train_pipeline.py --run "$run" --stage puzzle
-```
 
-For the four-chart example, set `scene=/path/to/chair`, `run=output/chair-stages`, `charts=4`, and `color=shared_atlas`. The [single-chart](docs/SINGLE_CHART.md) and [four-chart](docs/BLENDER.md) guides document the underlying training commands and presets.
-
-## Inference and evaluation
-
-After stage 4, evaluate the trained representation on all held-out views. The complete pipeline already includes this step.
-
-```bash
+# Evaluate the final checkpoint on held-out views.
 python train_pipeline.py --run "$run" --stage inference
 ```
 
-For a downloaded checkpoint, supply the matching configuration and scene explicitly.
+For the four-chart example, set `scene=/path/to/chair`, `run=output/chair-stages`, `charts=4`, and `color=shared_atlas`. The [single-chart](docs/SINGLE_CHART.md) and [four-chart](docs/BLENDER.md) guides describe the underlying commands and presets.
 
-```bash
-model=checkpoints/blender/chair
-python infer.py --checkpoint "$model/model.pth" --config "$model/config.yaml" \
-  --data-root /path/to/chair --output output/chair-eval \
-  --layer0-views 0 1 2 --preview
-```
+For a short installation check, pass `--smoke-test` to the complete pipeline or the geometry stage. The default PyTorch allocator limit is 8 GiB per training process. Use `--memory-gib` to adjust it.
 
-Both inference commands write per-view and mean PSNR and SSIM for the full model to `summary.json` in the inference output directory. These scores use the rendered images directly, without the additional DTU foreground mask used in the table.
+</details>
 
-For the selected views, `preview-*.png` shows the reference image, the full reconstruction, and the atlas-only rendering from left to right. The atlas-only rendering excludes Layer 1, shading, and SH contributions. See [layer-wise evaluation](docs/SINGLE_CHART.md#evaluate-the-layers-separately) for the appearance decomposition and additional metrics.
+<a name="texture-replacement-and-editing"></a>
 
-## Texture replacement and editing
+## 🎨 Texture Replacement and Editing
 
-Both operations modify the RGB atlas while preserving the trained geometry. The examples use a completed pipeline run and render three held-out views. Each command writes to a new directory and leaves the checkpoint unchanged.
+Both operations preserve the trained geometry and leave the checkpoint unchanged. The examples below render three test views from a completed run. Compare `original-*.png` and `edited-*.png` in each output directory.
 
 ```bash
 run=output/scan55
 edits="$run/edits"
 ```
 
-### Texture replacement
-
-A checkerboard reveals local stretching and discontinuities. The [example textures](src/assets/textures) also include a red brick pattern. Custom textures must be opaque RGB or RGBA PNG files.
+**Texture replacement.** A checkerboard reveals stretching and seams. We provide [sample textures](src/assets/textures) for reference.
 
 ```bash
+# Checkerboard
 python train_pipeline.py --run "$run" --stage edit --views 0 1 2 \
   --replace src/assets/textures/chessboard.png --output "$edits/chessboard"
 
+# Red brick
 python train_pipeline.py --run "$run" --stage edit --views 0 1 2 \
   --replace src/assets/textures/red_brick.png --output "$edits/red_brick"
 
+# Custom texture (opaque RGB or RGBA PNG)
 python train_pipeline.py --run "$run" --stage edit --views 0 1 2 \
   --replace /path/to/texture.png --output "$edits/custom"
 ```
 
-With `shared_atlas`, full replacement scales the SH contributions of both layers to 10% to reduce residual color from the original appearance. Reconstruction and local editing retain the full SH contributions.
-
-### Local texture editing
-
-Export the learned atlas and create a working copy.
+**Local painting.** Export the atlas and edit a copy at the original resolution. Keep the 2 × 2 layout for four-chart models.
 
 ```bash
 python train_pipeline.py --run "$run" --stage edit --export-only --output "$edits/source"
 cp "$edits/source/texture_map.png" "$edits/painted.png"
 ```
 
-Paint the desired region in `painted.png` and save it as an RGB PNG at the original resolution. Preserve the 2 × 2 layout for four-chart models. The editor compares the painted image with the exported atlas and updates only the modified texels.
+Save `painted.png` as an RGB PNG. The editor updates only the modified texels.
 
 ```bash
 python train_pipeline.py --run "$run" --stage edit --views 0 1 2 \
   --paint "$edits/painted.png" --output "$edits/local"
 ```
 
-For a downloaded model, replace `--run "$run"` with `--checkpoint "$model/model.pth" --config "$model/config.yaml"`. Supply `--data-root /path/to/scene` when rendering and set `edits` to a separate output directory.
+<details>
+<summary>Editing pretrained checkpoints and controlling residual color</summary>
+
+For a downloaded model, replace `--run "$run"` with `--checkpoint "$model/model.pth" --config "$model/config.yaml"`. Supply `--data-root /path/to/scene` when rendering and choose a new output directory for each edit.
+
+With `shared_atlas`, texture replacement scales the SH contributions of both layers to 10% to reduce residual color from the original appearance. Reconstruction and local painting retain the full SH contributions.
+
+</details>
