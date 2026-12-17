@@ -20,6 +20,6 @@ Use a clean checkout with no compiled objects. Set `CUDA_HOME` to your toolkit i
 ./install.sh
 ```
 
-The installer requires an environment free of previously installed PuzzleGS extensions. It builds KNN, the geometry rasterizer and two atlas rasterizers. It uses two parallel build jobs by default. Use `MAX_JOBS=1 ./install.sh` to reduce memory use. The script verifies each import and prints the installed paths and binary hashes. Keep the bundled GLM headers next to the extension directories.
+The installer requires an environment free of previously installed PuzzleGS extensions. It builds KNN, the geometry rasterizer and two atlas rasterizers. It uses two parallel build jobs by default. Use `MAX_JOBS=1 ./install.sh` to reduce memory use. The script verifies each import and prints the installed paths and binary hashes. The [extension sources](../extensions) use the bundled headers in `extensions/third_party/glm/`.
 
 See [validation](VALIDATION.md) for the tested dependency setup and numerical checks. The dependency list allows compatible versions and is not a complete lockfile.

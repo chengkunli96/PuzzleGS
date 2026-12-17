@@ -1,5 +1,16 @@
 # Pipeline validation
 
+## CPU checks
+
+From the repository root, run the following commands with Python 3.10 or newer.
+
+```bash
+python -m pip install PyYAML==6.0.3
+python -m unittest discover -s tests -v
+```
+
+These checks exercise preset selection, stage commands, bundled textures and checkpoint structure without CUDA or training data. Use the [Blender smoke test](BLENDER.md) to check training and rendering on a GPU.
+
 ## Stage-by-stage training and editing
 
 Revision `1a04f97` ran each stage in a separate process on Blender chair with one and four charts. Both short runs rendered three test views. The original one-command workflow with `--output` also passed on DTU scan55.

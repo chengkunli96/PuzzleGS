@@ -10,7 +10,7 @@ out=output/scan55
 cfg=src/configs/dtu_scan55
 
 # 1. Train the 3DGS geometry.
-python train.py "$cfg/gaussian3d_base.yaml" --data-root "$scene" --output "$out/geometry"
+python train.py "$cfg/geometry.yaml" --data-root "$scene" --output "$out/geometry"
 
 # 2. Extract Gaussian centers and use farthest-point sampling above the limit.
 python extract_points.py "$out/geometry/config.yaml" \
@@ -18,16 +18,16 @@ python extract_points.py "$out/geometry/config.yaml" \
   --output "$out/geometry/pcd.npy" --max-points 16384
 
 # 3. Learn the forward and inverse UV maps.
-python train.py "$cfg/our_uvmap.yaml" --data-root "$scene" --output "$out/uv" \
+python train.py "$cfg/uv_mapping.yaml" --data-root "$scene" --output "$out/uv" \
   --geometry-checkpoint "$out/geometry/checkpoints/30000.pth" \
   --points "$out/geometry/pcd.npy"
 
 # 4. Freeze the UV maps and train the editable and residual layers.
-python train.py "$cfg/our_gaussian3d_v3.yaml" --data-root "$scene" --output "$out/puzzle" \
+python train.py "$cfg/single_chart.yaml" --data-root "$scene" --output "$out/puzzle" \
   --uv-checkpoint "$out/uv/checkpoints/15000.pth"
 ```
 
-The [scan114 presets](../src/configs/dtu_scan114) also include the appearance ablations.
+For scan 114, use the [scan114 presets](../src/configs/dtu_scan114). To run an [appearance ablation](../src/configs/ablations/dtu_scan114), substitute its YAML file for `single_chart.yaml` in step 4.
 
 ## Evaluate the layers separately
 

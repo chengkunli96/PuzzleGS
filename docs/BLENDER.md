@@ -28,10 +28,9 @@ The commands below use the same full presets. Preserve the original scene coordi
 ```bash
 scene=/path/to/chair
 out=output/chair-stages
-cfg=src/configs/blender
 
 # 1. Train the 3DGS geometry.
-python train.py "$cfg/geometry.yaml" --data-root "$scene" --output "$out/geometry"
+python train.py src/configs/blender/geometry.yaml --data-root "$scene" --output "$out/geometry"
 
 # 2. Extract Gaussian centers and use farthest-point sampling above 200,000 points.
 python extract_points.py "$out/geometry/config.yaml" \
@@ -42,7 +41,7 @@ python extract_points.py "$out/geometry/config.yaml" \
 python train_mapping.py --points "$out/geometry/pcd.npy" --steps 40000 --output "$out/uv"
 
 # 4. Freeze the UV maps and train the editable and residual layers.
-python train.py "$cfg/four_chart.yaml" --data-root "$scene" --output "$out/puzzle" \
+python train.py src/configs/common/four_chart.yaml --data-root "$scene" --output "$out/puzzle" \
   --points "$out/geometry/pcd.npy" --uv-checkpoint "$out/uv/checkpoints/40000.pth"
 ```
 

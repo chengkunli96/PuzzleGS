@@ -79,7 +79,7 @@ def edits(args, model, atlas):
     if args.export_only:
         return {}
     if args.examples:
-        textures = Path(__file__).resolve().parent / "src/assets/textures"
+        textures = Path(__file__).resolve().parent / "assets/textures"
         names = ("chessboard", "ice", "marble", "wood", "red_brick", "cloud")
         return {name: load_texture(textures / f"{name}.png", atlas) for name in names}
     if args.checkerboard:

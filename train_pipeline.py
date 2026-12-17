@@ -60,11 +60,11 @@ def stage_configs(data, charts, smoke, preset="dtu_scan55"):
 
     four = charts == 4
     configs = {
-        "geometry": read("blender", "geometry") if four and blender else read(preset, "gaussian3d_base"),
-        "puzzle": read("blender", "four_chart") if four else read(preset, "our_gaussian3d_v3"),
+        "geometry": read("blender", "geometry") if four and blender else read(preset, "geometry"),
+        "puzzle": read("common", "four_chart") if four else read(preset, "single_chart"),
     }
     if not four:
-        configs["uv"] = read(preset, "our_uvmap")
+        configs["uv"] = read(preset, "uv_mapping")
     elif not blender:
         configs["puzzle"]["dataset_cfg"] = configs["geometry"]["dataset_cfg"].copy()
 

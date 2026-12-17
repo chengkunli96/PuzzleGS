@@ -13,7 +13,7 @@ for name in ('simple_knn','diff_gauss','diff_puzzle_rasterization','diff_puzzle_
         raise SystemExit(f'{name} already exists. Use an empty project extension environment.')
 PY
 for package in simple-knn diff-gaussian-rasterization diff-puzzle-rasterization; do
-    python -m pip install --no-cache-dir --no-build-isolation --no-deps --no-index -v "./src/submodules/$package"
+    python -m pip install --no-cache-dir --no-build-isolation --no-deps --no-index -v "./extensions/$package"
 done
 python - <<'PY'
 import hashlib, importlib, json, pathlib, sys, torch
