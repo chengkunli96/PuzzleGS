@@ -9,7 +9,7 @@ import sys
 from time import monotonic
 
 ROOT = Path(__file__).resolve().parent
-CONFIGS = ROOT / "src" / "configs"
+CONFIGS = ROOT / "configs"
 
 
 def prepare_scene(data, scene):
@@ -261,7 +261,7 @@ def execute(args):
         steps = cfg["train_cfg"]["num_iterations"]
         config.write_text(yaml.safe_dump(cfg, sort_keys=False))
         directory = out / name
-        record = run(name, "train.py", config, "--data-root", scene, "--output", directory, *inputs)
+        record = run(name, "scripts/train.py", config, "--data-root", scene, "--output", directory, *inputs)
         stats = json.loads((directory / "training.json").read_text())
         checkpoint = directory / "checkpoints" / f"{steps}.pth"
         expected = ("0", "1") if name == "puzzle" else ("0",)
@@ -287,7 +287,7 @@ def execute(args):
         geometry = checkpoint("geometry")
         limits = {1: 2048, 4: 6144} if smoke else {1: 16384, 4: 200000}
         cap = limits[args.charts]
-        record = run("extract", "extract_points.py", out / "geometry" / "config.yaml",
+        record = run("extract", "scripts/extract_points.py", out / "geometry" / "config.yaml",
                      "--checkpoint", geometry, "--output", points, "--max-points", cap)
         xyz = np.load(points)
         if not 0 < len(xyz) <= cap or xyz.shape[1:] != (3,) or not np.isfinite(xyz).all():
@@ -300,7 +300,7 @@ def execute(args):
             return
 
         steps = 600 if smoke else 40000
-        record = run("uv", "train_mapping.py", "--points", points, "--output", out / "uv",
+        record = run("uv", "scripts/train_mapping.py", "--points", points, "--output", out / "uv",
                      "--steps", steps, "--seed", 37)
         uv = out / "uv" / "checkpoints" / f"{steps}.pth"
         stats = json.loads((out / "uv" / "training.json").read_text())

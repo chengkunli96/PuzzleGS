@@ -14,17 +14,12 @@ jobs:
         run: test -x install.sh && bash -n install.sh
       - name: Check Python syntax and command-line interfaces
         run: |
-          python -m compileall -q src *.py
-          for entry in train.py extract_points.py infer.py edit_texture.py train_mapping.py train_pipeline.py; do
+          python -m compileall -q src scripts extensions tests *.py
+          for entry in train_pipeline.py infer.py edit_texture.py scripts/train.py scripts/extract_points.py scripts/train_mapping.py; do
             python "$entry" --help
           done
-      - name: Parse training presets
+          python train_pipeline.py --stage edit --help
+      - name: Test presets, pipeline and checkpoint structure on CPU
         run: |
           python -m pip install PyYAML==6.0.3
-          python - <<'PY'
-          from pathlib import Path
-          import yaml
-
-          for path in Path("src/configs").rglob("*.yaml"):
-              yaml.safe_load(path.read_text())
-          PY
+          python -m unittest discover -s tests -v

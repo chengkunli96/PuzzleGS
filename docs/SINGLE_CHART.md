@@ -1,33 +1,33 @@
 # Single-chart training by stage
 
-Use this guide to run the paper's method one stage at a time with the [DTU scan55 presets](../src/configs/dtu_scan55). The [complete pipeline](../README.md#run-the-complete-pipeline) already performs these four stages and runs test inference.
+Use this guide to run the paper's method one stage at a time with the [DTU scan55 presets](../configs/dtu_scan55). The [complete pipeline](../README.md#run-the-complete-pipeline) already performs these four stages and runs test inference.
 
 Start from the repository root with a [prepared DTU scene](DATA.md) and a fresh output directory. Keep the scene and its coordinate system fixed across stages. If you already have a stage's outputs, set the paths below to those files and continue with the next stage.
 
 ```bash
 scene=/path/to/dtu/scan55
 out=output/scan55
-cfg=src/configs/dtu_scan55
+cfg=configs/dtu_scan55
 
 # 1. Train the 3DGS geometry.
-python train.py "$cfg/geometry.yaml" --data-root "$scene" --output "$out/geometry"
+python scripts/train.py "$cfg/geometry.yaml" --data-root "$scene" --output "$out/geometry"
 
 # 2. Extract Gaussian centers and use farthest-point sampling above the limit.
-python extract_points.py "$out/geometry/config.yaml" \
+python scripts/extract_points.py "$out/geometry/config.yaml" \
   --checkpoint "$out/geometry/checkpoints/30000.pth" \
   --output "$out/geometry/pcd.npy" --max-points 16384
 
 # 3. Learn the forward and inverse UV maps.
-python train.py "$cfg/uv_mapping.yaml" --data-root "$scene" --output "$out/uv" \
+python scripts/train.py "$cfg/uv_mapping.yaml" --data-root "$scene" --output "$out/uv" \
   --geometry-checkpoint "$out/geometry/checkpoints/30000.pth" \
   --points "$out/geometry/pcd.npy"
 
 # 4. Freeze the UV maps and train the editable and residual layers.
-python train.py "$cfg/single_chart.yaml" --data-root "$scene" --output "$out/puzzle" \
+python scripts/train.py "$cfg/single_chart.yaml" --data-root "$scene" --output "$out/puzzle" \
   --uv-checkpoint "$out/uv/checkpoints/15000.pth"
 ```
 
-For scan 114, use the [scan114 presets](../src/configs/dtu_scan114). To run an [appearance ablation](../src/configs/ablations/dtu_scan114), substitute its YAML file for `single_chart.yaml` in step 4.
+For scan 114, use the [scan114 presets](../configs/dtu_scan114). To run an [appearance ablation](../configs/ablations/dtu_scan114), substitute its YAML file for `single_chart.yaml` in step 4.
 
 ## Evaluate the layers separately
 

@@ -111,13 +111,13 @@ The inference scripts report per-view and mean PSNR and SSIM in `summary.json`. 
 | --- | --- |
 | [train_pipeline.py](train_pipeline.py) | Run the full pipeline or one stage at a time. |
 | [infer.py](infer.py) and [edit_texture.py](edit_texture.py) | Render checkpoints and edit the atlas using [sample textures](assets/textures) or your own images. |
-| [src/configs/](src/configs) | Training presets and [scan 114 ablations](src/configs/ablations/dtu_scan114). |
-| [train.py](train.py), [extract_points.py](extract_points.py) and [train_mapping.py](train_mapping.py) | Individual training and point extraction commands for [single-chart](docs/SINGLE_CHART.md) and [four-chart](docs/BLENDER.md) runs. |
+| [configs/](configs) | Training presets and [scan 114 ablations](configs/ablations/dtu_scan114). |
+| [scripts/](scripts) | Individual training and point extraction commands for [single-chart](docs/SINGLE_CHART.md) and [four-chart](docs/BLENDER.md) runs. |
 | [src/](src) | Models, datasets, losses, rendering and training code. |
 | [extensions/](extensions) | CUDA rasterizers, KNN and bundled GLM headers. |
 | [tests/](tests) | [CPU checks](docs/VALIDATION.md#cpu-checks) for presets, pipeline paths and checkpoint structure. |
 
-For one chart, the pipeline uses the selected DTU preset (default `dtu_scan55`) and adjusts scene settings for Blender. For four charts, it combines the scene’s geometry preset with [the shared appearance preset](src/configs/common/four_chart.yaml). Each training stage saves its effective `config.yaml` in the run directory.
+For one chart, the pipeline uses the selected DTU preset (default `dtu_scan55`) and adjusts scene settings for Blender. For four charts, it combines the scene’s geometry preset with [the shared appearance preset](configs/common/four_chart.yaml). Each training stage saves its effective `config.yaml` in the run directory.
 
 </details>
 

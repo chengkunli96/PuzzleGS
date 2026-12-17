@@ -30,18 +30,18 @@ scene=/path/to/chair
 out=output/chair-stages
 
 # 1. Train the 3DGS geometry.
-python train.py src/configs/blender/geometry.yaml --data-root "$scene" --output "$out/geometry"
+python scripts/train.py configs/blender/geometry.yaml --data-root "$scene" --output "$out/geometry"
 
 # 2. Extract Gaussian centers and use farthest-point sampling above 200,000 points.
-python extract_points.py "$out/geometry/config.yaml" \
+python scripts/extract_points.py "$out/geometry/config.yaml" \
   --checkpoint "$out/geometry/checkpoints/30000.pth" \
   --output "$out/geometry/pcd.npy" --max-points 200000
 
 # 3. Learn chart assignments and forward and inverse UV maps.
-python train_mapping.py --points "$out/geometry/pcd.npy" --steps 40000 --output "$out/uv"
+python scripts/train_mapping.py --points "$out/geometry/pcd.npy" --steps 40000 --output "$out/uv"
 
 # 4. Freeze the UV maps and train the editable and residual layers.
-python train.py src/configs/common/four_chart.yaml --data-root "$scene" --output "$out/puzzle" \
+python scripts/train.py configs/common/four_chart.yaml --data-root "$scene" --output "$out/puzzle" \
   --points "$out/geometry/pcd.npy" --uv-checkpoint "$out/uv/checkpoints/40000.pth"
 ```
 
@@ -50,7 +50,7 @@ python train.py src/configs/common/four_chart.yaml --data-root "$scene" --output
 To resume V3 from a trusted post-update checkpoint, keep the original scene, effective config and seed, and select a new output directory. The saved iteration counts toward the configured total.
 
 ```bash
-python train.py "$out/puzzle/config.yaml" --data-root "$scene" --output "$out/continued" \
+python scripts/train.py "$out/puzzle/config.yaml" --data-root "$scene" --output "$out/continued" \
   --resume "$out/puzzle/checkpoints/5999.pth" --memory-gib 8
 ```
 

@@ -7,7 +7,7 @@ import sys
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--points", type=Path, required=True, help="Float32 (N, 3) .npy from extract_points.py")
+    parser.add_argument("--points", type=Path, required=True, help="Float32 (N, 3) .npy from scripts/extract_points.py")
     parser.add_argument("--output", type=Path, required=True, help="New mapping directory")
     parser.add_argument("--steps", type=int, default=40000)
     parser.add_argument("--seed", type=int, default=37)
@@ -20,7 +20,7 @@ def main():
     import numpy as np
     import torch
 
-    sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
     from utils.device import limit_allocator
     limit_allocator(args.memory_gib)
     from models.multichart_mapping import train_mapping

@@ -24,7 +24,7 @@ class PipelineTests(unittest.TestCase):
             summary = json.loads((output / "summary.json").read_text())
             self.assertEqual(summary["status"], "failed")
             command = summary["stages"]["geometry"]["command"]
-            self.assertEqual(Path(command[2]), train_pipeline.ROOT / "train.py")
+            self.assertEqual(Path(command[2]), train_pipeline.ROOT / "scripts/train.py")
             self.assertTrue(Path(command[2]).is_file())
             self.assertTrue(Path(command[3]).is_file())
 

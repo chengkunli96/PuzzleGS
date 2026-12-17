@@ -49,7 +49,7 @@ def main():
     cfg.resume_from = str(args.resume.resolve(strict=True)) if args.resume else None
     cfg.debug = False
     cfg.detect_anomaly = False
-    source = Path(__file__).resolve().parent/'src'
+    source = Path(__file__).resolve().parents[1] / "src"
     sys.path.insert(0, str(source))
     # Model assets remain relative to the bundled source directory.
     os.chdir(source)

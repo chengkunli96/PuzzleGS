@@ -28,7 +28,7 @@ def main():
     cfg.save_path = str(output)
     cfg.num_points = args.max_points
     cfg.debug = True
-    source = Path(__file__).resolve().parent/'src'
+    source = Path(__file__).resolve().parents[1] / "src"
     sys.path.insert(0, str(source))
     os.chdir(source)
     from utils.device import limit_allocator
